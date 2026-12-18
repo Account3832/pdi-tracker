@@ -91,8 +91,8 @@ async function cefconnect() {
   return { price, nav };
 }
 
-async function yahooPrice() {
-  const json = await get('https://query1.finance.yahoo.com/v8/finance/chart/PDI?range=6mo&interval=1d', true);
+async function yahooPrice(symbol = 'PDI') {
+  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=6mo&interval=1d`, true);
   const r = json?.chart?.result?.[0];
   const ts = r?.timestamp || [];
   const close = r?.indicators?.quote?.[0]?.close || [];
@@ -127,6 +127,13 @@ async function main() {
     sources.nav = { ok: true, source: 'CEFConnect', last: nav.at(-1)[0] };
   } catch (e) {
     sources.nav = { ok: false, source: 'CEFConnect', error: String(e.message || e) };
+    // NAV fallback: Yahoo publishes closed-end fund NAVs under X<ticker>X
+    try {
+      series.nav = await yahooPrice('XPDIX');
+      sources.nav = { ok: true, source: 'Yahoo Finance (XPDIX)', last: series.nav.at(-1)[0] };
+    } catch (e3) {
+      sources.nav = { ok: false, source: 'CEFConnect / Yahoo XPDIX', error: String(e3.message || e3) };
+    }
     try {
       series.price = await yahooPrice();
       sources.price = { ok: true, source: 'Yahoo Finance', last: series.price.at(-1)[0] };
