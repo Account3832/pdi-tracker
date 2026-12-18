@@ -1,0 +1,515 @@
+// ---------------------------------------------------------------------------
+// Core calculations, quick-update parser and regime engine.
+// Pure functions only — no React — so they are easy to test and tweak.
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_STATE = {
+  // PDI fund data (example values — replace with live readings)
+  price: 17.6,
+  nav: 18.85,
+  monthlyDist: 0.2205,
+  coverage: 94, // distribution coverage ratio, % (net investment income / distribution)
+  leverage: 40, // effective leverage as % of total managed assets
+  histMeanPrem: 4.0, // long-run average premium/discount, %
+  histStdPrem: 6.0, // long-run std dev of premium/discount, % pts
+
+  // Credit
+  oas: 3.35, // ICE BofA US HY OAS, %
+  hyYield: 7.15, // ICE BofA US HY Effective Yield, %
+  oasWeeks: 2, // how many weeks the current OAS trend has persisted
+  oasLowerHighs: false, // OAS making lower highs on bounces?
+
+  // Rates
+  y2: 3.55,
+  y10: 4.15,
+  fed: 'easing', // easing | pause | tightening
+  repoSpread: 0.4, // funding spread over short rates, % (assumption)
+
+  // Risk backdrop
+  vix: 21,
+
+  // Multi-week trend directions: 'up' | 'flat' | 'down'
+  trends: {
+    oas: 'flat',
+    hyYield: 'flat',
+    y2: 'down',
+    y10: 'flat',
+    discount: 'flat', // 'up' = discount widening (worse), 'down' = narrowing (better)
+    nav: 'flat',
+    equities: 'flat',
+  },
+
+  // Scenario sandbox
+  scen: { dOasBps: -50, dTsyBps: -15, targetPrem: -3, spreadDur: 3.5, rateDur: 2.5 },
+};
+
+export const TREND_LABELS = {
+  oas: { up: 'Widening', flat: 'Flat / Choppy', down: 'Narrowing' },
+  hyYield: { up: 'Rising', flat: 'Flat / Choppy', down: 'Falling' },
+  y2: { up: 'Rising', flat: 'Flat / Choppy', down: 'Falling' },
+  y10: { up: 'Rising', flat: 'Flat / Choppy', down: 'Falling' },
+  discount: { up: 'Widening', flat: 'Flat / Choppy', down: 'Narrowing' },
+  nav: { up: 'Rising', flat: 'Flat / Choppy', down: 'Falling' },
+  equities: { up: 'Rising', flat: 'Choppy', down: 'Falling' },
+};
+
+// ---------------------------------------------------------------------------
+// Derived metrics
+// ---------------------------------------------------------------------------
+export function derive(s) {
+  const premium = s.nav > 0 ? (s.price / s.nav - 1) * 100 : 0;
+  const z = s.histStdPrem > 0 ? (premium - s.histMeanPrem) / s.histStdPrem : 0;
+  const annualDist = s.monthlyDist * 12;
+  const distYieldPrice = s.price > 0 ? (annualDist / s.price) * 100 : 0;
+  const distYieldNav = s.nav > 0 ? (annualDist / s.nav) * 100 : 0;
+  const curveBps = (s.y10 - s.y2) * 100;
+  const hyTsyComponent = s.hyYield - s.oas;
+  const fundingCost = s.y2 + s.repoSpread;
+  const carrySpread = s.hyYield - fundingCost; // what borrowed money earns over its cost
+  const lev = Math.min(Math.max(s.leverage, 0), 80) / 100;
+  const equityMultiplier = 1 / (1 - lev);
+
+  let discountSignal;
+  if (premium >= 8) discountSignal = { label: 'Rich premium', tone: 'bad' };
+  else if (premium >= 0) discountSignal = { label: 'Premium', tone: 'warn' };
+  else if (premium > -6) discountSignal = { label: 'Modest discount', tone: 'neutral' };
+  else if (premium > -10) discountSignal = { label: 'Deep discount', tone: 'good' };
+  else discountSignal = { label: 'Extreme discount', tone: 'good' };
+
+  let zSignal;
+  if (z <= -2) zSignal = { label: 'Very cheap vs history (z ≤ −2)', tone: 'good' };
+  else if (z <= -1) zSignal = { label: 'Cheap vs history (z ≤ −1)', tone: 'good' };
+  else if (z < 1) zSignal = { label: 'Near historical norm', tone: 'neutral' };
+  else zSignal = { label: 'Expensive vs history (z ≥ 1)', tone: 'bad' };
+
+  let curveShape;
+  if (curveBps < -10) curveShape = 'Inverted';
+  else if (curveBps < 25) curveShape = 'Flat';
+  else if (curveBps < 100) curveShape = 'Positively sloped';
+  else curveShape = 'Steep';
+
+  return {
+    premium, z, annualDist, distYieldPrice, distYieldNav, curveBps, curveShape,
+    hyTsyComponent, fundingCost, carrySpread, lev, equityMultiplier,
+    discountSignal, zSignal,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Scenario: how spread / rate / discount moves would flow to PDI's price
+// ---------------------------------------------------------------------------
+export function scenario(s, d) {
+  const { dOasBps, dTsyBps, targetPrem, spreadDur, rateDur } = s.scen;
+  const assetMovePct = -(spreadDur * dOasBps / 100 + rateDur * dTsyBps / 100);
+  const navMovePct = assetMovePct * d.equityMultiplier;
+  const newNav = s.nav * (1 + navMovePct / 100);
+  const newPrice = newNav * (1 + targetPrem / 100);
+  const priceReturn = (newPrice / s.price - 1) * 100;
+  const totalReturn12m = priceReturn + d.distYieldPrice;
+  return { assetMovePct, navMovePct, newNav, newPrice, priceReturn, totalReturn12m };
+}
+
+// ---------------------------------------------------------------------------
+// Quick-update parser
+// e.g. "2Y yield dropped 10 bps, HY OAS jumped 20 bps, PDI price is $13.15, NAV is $14.25"
+// ---------------------------------------------------------------------------
+const METRICS = [
+  { key: 'hyYield', re: /\b(hy|high[\s-]?yield)\s+(effective\s+)?yield\b|\beffective\s+yield\b/i, unit: 'pct' },
+  { key: 'oas', re: /\b(hy\s+)?oas\b|\b(hy|high[\s-]?yield|credit)\s+spreads?\b|\bspreads?\b/i, unit: 'pct' },
+  { key: 'y10', re: /\b10\s*-?\s*y(ea)?r?s?\b(\s+(treasury|yield|note))*|\btens\b/i, unit: 'pct' },
+  { key: 'y2', re: /\b2\s*-?\s*y(ea)?r?s?\b(\s+(treasury|yield|note))*|\btwos\b/i, unit: 'pct' },
+  { key: 'nav', re: /\b(pdi\s+)?nav\b|\bnet\s+asset\s+value\b/i, unit: 'usd' },
+  { key: 'price', re: /\b(pdi\s+)?(market\s+)?price\b|\bpdi\b/i, unit: 'usd' },
+  { key: 'vix', re: /\bvix\b/i, unit: 'pts' },
+  { key: 'coverage', re: /\bcoverage\b/i, unit: 'pts' },
+  { key: 'leverage', re: /\bleverage\b/i, unit: 'pts' },
+];
+
+const DOWN_WORDS = /\b(drop(ped|s)?|fell|fall(s|ing)?|down|decline[sd]?|lower(ed)?|tighten(ed|s|ing)?|narrow(ed|s|ing)?|compress(ed|es|ing)?|eased?|slid|sank|dipped|cut)\b/i;
+const UP_WORDS = /\b(jump(ed|s)?|rose|rise[sn]?|rising|up|climb(ed|s)?|widen(ed|s|ing)?|gain(ed|s)?|spik(ed|es)|surg(ed|es)|higher|increase[sd]?|blew\s+out)\b/i;
+
+function trendFromWords(text) {
+  if (DOWN_WORDS.test(text)) return 'down';
+  if (UP_WORDS.test(text)) return 'up';
+  if (/\b(flat|choppy|sideways|unchanged)\b/i.test(text)) return 'flat';
+  return null;
+}
+
+export function parseQuickUpdate(text, state) {
+  const next = structuredClone(state);
+  const log = [];
+  const clauses = text
+    .split(/[,;\n]|\band\b|\.(?=\s|$)/i)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  for (const clause of clauses) {
+    // Fed stance
+    if (/\bfed\b|\bfomc\b/i.test(clause)) {
+      let fed = null;
+      if (/\b(eas|cut|dovish)/i.test(clause)) fed = 'easing';
+      else if (/\b(hik|tighten|hawkish|rais)/i.test(clause)) fed = 'tightening';
+      else if (/\b(pause|hold|on hold|wait)/i.test(clause)) fed = 'pause';
+      if (fed) {
+        next.fed = fed;
+        log.push({ ok: true, msg: `Fed expectations → ${fed}` });
+        continue;
+      }
+    }
+
+    // Equities trend
+    if (/\b(equities|stocks|s&p|spx|spy|nasdaq)\b/i.test(clause) && !/\bvix\b/i.test(clause)) {
+      const t = trendFromWords(clause);
+      if (t) {
+        next.trends.equities = t;
+        log.push({ ok: true, msg: `Equities trend → ${TREND_LABELS.equities[t]}` });
+        continue;
+      }
+    }
+
+    // Lower highs flag
+    if (/lower\s+highs/i.test(clause)) {
+      next.oasLowerHighs = !/\b(no|not|without)\b/i.test(clause);
+      log.push({ ok: true, msg: `OAS lower highs → ${next.oasLowerHighs ? 'yes' : 'no'}` });
+    }
+    if (/higher\s+highs/i.test(clause) && /\b(oas|spread)/i.test(clause)) {
+      next.oasLowerHighs = false;
+      log.push({ ok: true, msg: 'OAS making higher highs → lower highs flag off' });
+    }
+
+    // Discount trend
+    if (/\bdiscount\b/i.test(clause) && !/\$|\d/.test(clause.replace(/\bpdi\b/i, ''))) {
+      const t = trendFromWords(clause);
+      if (t) {
+        next.trends.discount = t;
+        log.push({ ok: true, msg: `Discount trend → ${TREND_LABELS.discount[t]}` });
+        continue;
+      }
+    }
+
+    const metric = METRICS.find((m) => m.re.test(clause));
+    if (!metric) {
+      if (!/lower\s+highs|higher\s+highs/i.test(clause)) log.push({ ok: false, msg: `Couldn't match a metric in: "${clause}"` });
+      continue;
+    }
+
+    const rest = clause.replace(metric.re, ' ');
+    const weeksMatch = rest.match(/(\d+)\s*(\+)?\s*(weeks?|wks?)/i);
+    const restNoWeeks = weeksMatch ? rest.replace(weeksMatch[0], ' ') : rest;
+    const numMatch = restNoWeeks.match(/-?\$?\s*(\d+(?:\.\d+)?)\s*(bps?|basis\s+points?|%|pts?)?/i);
+    const dir = trendFromWords(rest);
+
+    // Trend duration ("OAS narrowing for 3 weeks")
+    if (weeksMatch && metric.key in next.trends) {
+      if (dir) next.trends[metric.key] = dir;
+      if (metric.key === 'oas') next.oasWeeks = Number(weeksMatch[1]);
+      log.push({
+        ok: true,
+        msg: `${metric.key.toUpperCase()} trend → ${dir ? TREND_LABELS[metric.key][dir] : 'unchanged'} for ${weeksMatch[1]} wk`,
+      });
+      if (!numMatch) continue;
+    }
+
+    if (!numMatch) {
+      if (dir && metric.key in next.trends) {
+        next.trends[metric.key] = dir;
+        log.push({ ok: true, msg: `${metric.key.toUpperCase()} trend → ${TREND_LABELS[metric.key][dir]}` });
+      } else {
+        log.push({ ok: false, msg: `No number found in: "${clause}"` });
+      }
+      continue;
+    }
+
+    const n = parseFloat(numMatch[1]);
+    const unitTok = (numMatch[2] || '').toLowerCase();
+    const isBps = /^b/.test(unitTok);
+    const isAbsolute = /\b(is|at|to|now|=|reads?|printed|hit)\b|=/.test(rest) || (!dir && !isBps);
+    const before = next[metric.key];
+    let after = before;
+
+    if (isAbsolute) {
+      after = isBps ? n / 100 : n;
+    } else {
+      const sign = dir === 'down' ? -1 : 1;
+      if (isBps) after = before + (sign * n) / 100;
+      else if (metric.unit === 'usd' && unitTok === '%') after = before * (1 + (sign * n) / 100);
+      else after = before + sign * n;
+    }
+    after = Math.round(after * 1000) / 1000;
+    next[metric.key] = after;
+
+    // A stated move also nudges the short-term direction hint (not the multi-week trend)
+    const fmt = metric.unit === 'usd' ? (v) => `$${v.toFixed(2)}` : (v) => v.toFixed(2);
+    log.push({ ok: true, msg: `${labelFor(metric.key)}: ${fmt(before)} → ${fmt(after)}` });
+  }
+
+  return { next, log };
+}
+
+function labelFor(key) {
+  return {
+    oas: 'HY OAS (%)', hyYield: 'HY Eff. Yield (%)', y2: '2Y (%)', y10: '10Y (%)',
+    nav: 'PDI NAV', price: 'PDI Price', vix: 'VIX', coverage: 'Coverage (%)', leverage: 'Leverage (%)',
+  }[key] || key;
+}
+
+// ---------------------------------------------------------------------------
+// Regime engine
+// ---------------------------------------------------------------------------
+export function classify(s, d, now = new Date()) {
+  const t = s.trends;
+  const panicRateDrop =
+    t.y2 === 'down' && (s.vix >= 28 || (t.equities === 'down' && t.oas === 'up'));
+  const healthyRateDrop = (t.y2 === 'down' || t.y2 === 'flat') && !panicRateDrop && s.fed !== 'tightening';
+  const oasRolling = t.oas === 'down' && s.oasWeeks >= 3 && s.oasLowerHighs;
+  const oasEarlyRoll = t.oas === 'down' && !oasRolling;
+  const month = now.getMonth(); // 0 = Jan
+  const taxLossSeason = month === 10 || month === 11;
+
+  const checks = [];
+
+  checks.push({
+    label: 'HY OAS rolling over (narrowing 3+ wks, lower highs)',
+    status: oasRolling ? 'pass' : t.oas === 'up' ? 'fail' : 'warn',
+    detail: oasRolling
+      ? `Narrowing for ${s.oasWeeks} weeks with lower highs — the classic early-turn credit signature.`
+      : t.oas === 'up'
+      ? 'Spreads are widening — credit is still repricing risk higher.'
+      : oasEarlyRoll
+      ? `Narrowing, but only ${s.oasWeeks} wk${s.oasWeeks === 1 ? '' : 's'}${s.oasLowerHighs ? '' : ' and no confirmed lower highs'} — could be noise.`
+      : 'Spreads are choppy; no confirmed directional turn yet.',
+  });
+
+  checks.push({
+    label: '2Y stabilizing / falling without panic',
+    status: panicRateDrop ? 'fail' : t.y2 === 'up' ? 'fail' : healthyRateDrop ? 'pass' : 'warn',
+    detail: panicRateDrop
+      ? 'Yields are falling alongside stress (high VIX or wider spreads with weak stocks) — a flight-to-safety drop, not relief.'
+      : t.y2 === 'up'
+      ? 'Rising front-end yields lift PDI’s funding cost and pressure leveraged NAVs.'
+      : s.fed === 'tightening'
+      ? 'Front end calm, but tightening expectations cap relief on funding costs.'
+      : 'Front-end easing/stability with contained volatility — lowers leverage cost.',
+  });
+
+  const deep = d.premium <= -6 || d.z <= -1;
+  checks.push({
+    label: 'Discount narrowing off extremes',
+    status: deep && t.discount === 'down' ? 'pass' : deep && t.discount === 'up' ? 'warn' : t.discount === 'up' ? 'fail' : deep ? 'warn' : d.premium > 5 ? 'fail' : 'warn',
+    detail: deep && t.discount === 'down'
+      ? `Discount ${d.premium.toFixed(1)}% (z ${d.z.toFixed(2)}) is deep and starting to close — buyers are stepping in.`
+      : deep && t.discount === 'up'
+      ? `Discount is deep (${d.premium.toFixed(1)}%) but still widening — value without a catalyst yet.`
+      : deep
+      ? `Discount is deep (${d.premium.toFixed(1)}%) and flat — cushion exists, needs a turn.`
+      : d.premium > 5
+      ? `Trading at a ${d.premium.toFixed(1)}% premium — limited room for discount-driven upside.`
+      : `Discount ${d.premium.toFixed(1)}% is not yet stretched vs history (z ${d.z.toFixed(2)}).`,
+  });
+
+  checks.push({
+    label: 'NAV stabilizing',
+    status: t.nav === 'down' ? 'fail' : t.nav === 'up' ? 'pass' : 'warn',
+    detail: t.nav === 'down'
+      ? 'NAV is still falling — underlying holdings are under pressure.'
+      : t.nav === 'up'
+      ? 'NAV is recovering — the portfolio itself is healing, not just sentiment.'
+      : 'NAV is flat — the bleed has slowed but not reversed.',
+  });
+
+  checks.push({
+    label: 'Volatility contained (VIX)',
+    status: s.vix < 20 ? 'pass' : s.vix < 28 ? 'warn' : 'fail',
+    detail: s.vix < 20
+      ? `VIX ${s.vix} — calm backdrop supports risk assets.`
+      : s.vix < 28
+      ? `VIX ${s.vix} — elevated; equities may stay choppy while credit tries to stabilize.`
+      : `VIX ${s.vix} — stress regime; correlations tend to go to one.`,
+  });
+
+  checks.push({
+    label: 'Distribution coverage ≥ 100%',
+    status: s.coverage >= 100 ? 'pass' : s.coverage >= 90 ? 'warn' : 'fail',
+    detail: s.coverage >= 100
+      ? `Coverage ${s.coverage}% — payout funded by income.`
+      : s.coverage >= 90
+      ? `Coverage ${s.coverage}% — modest shortfall; watch UNII and ROC in Section 19a notices.`
+      : `Coverage ${s.coverage}% — meaningful shortfall raises cut / ROC risk.`,
+  });
+
+  checks.push({
+    label: 'Seasonality',
+    status: taxLossSeason ? 'warn' : month === 0 ? 'pass' : 'neutral',
+    detail: taxLossSeason
+      ? 'Nov–Dec tax-loss selling can push discounts wider regardless of fundamentals.'
+      : month === 0
+      ? 'January often sees tax-loss pressure lift as reinvestment returns.'
+      : 'No strong calendar effect right now.',
+  });
+
+  // Regime decision
+  let regime;
+  const stress = t.oas === 'up' || (t.y2 === 'up' && t.nav === 'down') || panicRateDrop || (t.nav === 'down' && t.discount === 'up' && s.vix >= 25);
+  const constructive = oasRolling && t.y2 !== 'up' && !panicRateDrop && t.discount !== 'up' && t.nav !== 'down';
+
+  if (stress) {
+    regime = {
+      key: 'bear',
+      name: 'Bearish / Stress Widening',
+      blurb: 'Credit or rate pressure is still building while NAV is exposed. Leverage amplifies the downside here; a deep discount alone is not a floor.',
+    };
+  } else if (constructive) {
+    regime = {
+      key: 'bull',
+      name: 'Constructive Turnaround Watch',
+      blurb: 'Spreads are rolling over on a multi-week basis, the front end is calm, and the discount is no longer widening. Conditions resemble past credit-led turns — still not a guaranteed bottom.',
+    };
+  } else {
+    regime = {
+      key: 'mixed',
+      name: 'Mixed / Choppy Bottoming',
+      blurb: 'Some pieces are improving (rates or valuation) but the credit trend is unconfirmed or too young. This is where false starts happen.',
+    };
+  }
+
+  const passCount = checks.filter((c) => c.status === 'pass').length;
+  const failCount = checks.filter((c) => c.status === 'fail').length;
+  return { regime, checks, passCount, failCount, panicRateDrop, healthyRateDrop, oasRolling, taxLossSeason };
+}
+
+// ---------------------------------------------------------------------------
+// Automatic mode: turn raw daily series from data.json into inputs + trends
+// ---------------------------------------------------------------------------
+const DAY = 864e5;
+const toT = (d) => new Date(d + 'T00:00:00Z').getTime();
+
+function lastObs(series) {
+  return series && series.length ? series[series.length - 1] : null;
+}
+function valueDaysAgo(series, days) {
+  const last = lastObs(series);
+  if (!last) return null;
+  const cutoff = toT(last[0]) - days * DAY;
+  for (let i = series.length - 1; i >= 0; i--) if (toT(series[i][0]) <= cutoff) return series[i][1];
+  return null;
+}
+// Group daily observations into calendar weeks (Mon–Sun)
+export function weekly(series) {
+  const weeks = [];
+  for (const [date, v] of series || []) {
+    const t = toT(date);
+    const dow = (new Date(t).getUTCDay() + 6) % 7; // 0 = Monday
+    const wk = t - dow * DAY;
+    let w = weeks[weeks.length - 1];
+    if (!w || w.wk !== wk) { w = { wk, high: v, low: v, close: v, end: date }; weeks.push(w); }
+    w.high = Math.max(w.high, v); w.low = Math.min(w.low, v); w.close = v; w.end = date;
+  }
+  return weeks;
+}
+function trendOf(series, threshold, { pct = false, days = 28 } = {}) {
+  const last = lastObs(series);
+  const ago = valueDaysAgo(series, days);
+  if (!last || ago == null) return null;
+  const chg = pct ? (last[1] / ago - 1) * 100 : last[1] - ago;
+  return { dir: chg > threshold ? 'up' : chg < -threshold ? 'down' : 'flat', chg };
+}
+
+export function premiumSeries(price, nav) {
+  if (!price || !nav) return null;
+  const navMap = new Map(nav);
+  const out = [];
+  for (const [d, p] of price) if (navMap.has(d)) out.push([d, (p / navMap.get(d) - 1) * 100]);
+  return out.length ? out : null;
+}
+
+export function autoFromData(data, state) {
+  const s = data?.series || {};
+  const next = structuredClone(state);
+  const applied = []; // { key, label, value, asOf }
+  const note = (key, label, value, asOf) => applied.push({ key, label, value, asOf });
+
+  const levels = [
+    ['price', 'PDI price', (v) => `$${v.toFixed(2)}`],
+    ['nav', 'PDI NAV', (v) => `$${v.toFixed(2)}`],
+    ['oas', 'HY OAS', (v) => `${v.toFixed(2)}%`],
+    ['hyYield', 'HY effective yield', (v) => `${v.toFixed(2)}%`],
+    ['y2', '2Y Treasury', (v) => `${v.toFixed(2)}%`],
+    ['y10', '10Y Treasury', (v) => `${v.toFixed(2)}%`],
+    ['vix', 'VIX', (v) => v.toFixed(1)],
+  ];
+  for (const [key, label, fmt] of levels) {
+    const o = lastObs(s[key]);
+    if (o) { next[key] = Math.round(o[1] * 1000) / 1000; note(key, label, fmt(o[1]), o[0]); }
+  }
+
+  // Fed expectations: 2Y relative to the effective fed funds rate
+  const y2 = lastObs(s.y2), ff = lastObs(s.ff);
+  if (y2 && ff) {
+    const gap = y2[1] - ff[1];
+    next.fed = gap < -0.25 ? 'easing' : gap > 0.25 ? 'tightening' : 'pause';
+    note('fed', 'Fed expectations', `${next.fed} (2Y ${gap >= 0 ? '+' : ''}${(gap * 100).toFixed(0)} bp vs fed funds)`, y2[0]);
+  }
+
+  // Multi-week trends (4-week change vs. a noise threshold)
+  const tr = [
+    ['oas', s.oas, 0.15, false, (c) => `${c >= 0 ? '+' : ''}${(c * 100).toFixed(0)} bp`],
+    ['hyYield', s.hyYield, 0.15, false, (c) => `${c >= 0 ? '+' : ''}${(c * 100).toFixed(0)} bp`],
+    ['y2', s.y2, 0.1, false, (c) => `${c >= 0 ? '+' : ''}${(c * 100).toFixed(0)} bp`],
+    ['y10', s.y10, 0.1, false, (c) => `${c >= 0 ? '+' : ''}${(c * 100).toFixed(0)} bp`],
+    ['nav', s.nav, 1, true, (c) => `${c >= 0 ? '+' : ''}${c.toFixed(1)}%`],
+    ['equities', s.spx, 2, true, (c) => `${c >= 0 ? '+' : ''}${c.toFixed(1)}%`],
+  ];
+  for (const [key, ser, th, pct, fmt] of tr) {
+    const t = trendOf(ser, th, { pct });
+    if (t) { next.trends[key] = t.dir; note(`trend.${key}`, `${TREND_LABELS_SHORT[key]} 4-wk trend`, `${TREND_LABELS[key][t.dir]} (${fmt(t.chg)})`, lastObs(ser)[0]); }
+  }
+
+  // Discount trend: premium falling = discount widening ('up' = worse)
+  const prem = premiumSeries(s.price, s.nav);
+  const pt = trendOf(prem, 1);
+  if (pt) {
+    next.trends.discount = pt.dir === 'down' ? 'up' : pt.dir === 'up' ? 'down' : 'flat';
+    note('trend.discount', 'Discount 4-wk trend', `${TREND_LABELS.discount[next.trends.discount]} (${pt.chg >= 0 ? '+' : ''}${pt.chg.toFixed(1)} pts)`, lastObs(prem)[0]);
+  }
+
+  // OAS structure: weeks since the 12-week extreme, and whether weekly highs are stepping down
+  const wk = weekly(s.oas).slice(-12);
+  if (wk.length >= 4) {
+    const dir = next.trends.oas;
+    let weeks = 0;
+    if (dir === 'down') {
+      const peakIdx = wk.reduce((m, w, i) => (w.high >= wk[m].high ? i : m), 0);
+      weeks = wk.length - 1 - peakIdx;
+    } else if (dir === 'up') {
+      const lowIdx = wk.reduce((m, w, i) => (w.low <= wk[m].low ? i : m), 0);
+      weeks = wk.length - 1 - lowIdx;
+    }
+    const h = wk.slice(-3).map((w) => w.high);
+    const lowerHighs = h.length === 3 && h[2] < h[1] && h[1] < h[0];
+    next.oasWeeks = weeks;
+    next.oasLowerHighs = lowerHighs;
+    note('oasWeeks', 'OAS trend age', `${weeks} wk${weeks === 1 ? '' : 's'} since 12-wk ${dir === 'up' ? 'low' : 'high'}`, wk.at(-1).end);
+    note('oasLowerHighs', 'OAS lower highs', lowerHighs ? `yes (${h.map((x) => x.toFixed(2)).join(' → ')})` : `no (${h.map((x) => x.toFixed(2)).join(' → ')})`, wk.at(-1).end);
+  }
+
+  return { next, applied };
+}
+
+const TREND_LABELS_SHORT = { oas: 'HY OAS', hyYield: 'HY yield', y2: '2Y', y10: '10Y', nav: 'NAV', equities: 'S&P 500' };
+
+// Weekly closing table for the live-data panel
+export function weeklyTable(data, n = 8) {
+  const s = data?.series || {};
+  const prem = premiumSeries(s.price, s.nav);
+  const cols = { price: s.price, nav: s.nav, premium: prem, oas: s.oas, hyYield: s.hyYield, y2: s.y2, y10: s.y10, vix: s.vix };
+  const base = weekly(s.oas || s.y2 || s.price || []);
+  return base.slice(-n).reverse().map((w) => {
+    const row = { end: w.end };
+    for (const [k, ser] of Object.entries(cols)) {
+      const wks = weekly(ser || []);
+      const match = wks.find((x) => x.wk === w.wk);
+      row[k] = match ? match.close : null;
+    }
+    return row;
+  });
+}
