@@ -513,3 +513,68 @@ export function weeklyTable(data, n = 8) {
     return row;
   });
 }
+
+// ---------------------------------------------------------------------------
+// Market what-if: move HY OAS, HY yield, 2Y and 10Y and estimate PDI's price
+// All moves are stored as deltas (bp) from today's readings so the sliders
+// follow the live data automatically.
+// ---------------------------------------------------------------------------
+export const WHATIF_DEFAULTS = {
+  dOas: 0, dHy: 0, d2: 0, d10: 0, // bp
+  linked: true, // HY yield = OAS + Treasury blend
+  tsyWeight2: 0.5, // share of the Treasury move taken from the 2Y (rest from the 10Y)
+  discSens: 3, // discount widens this many pts per +100 bp of OAS (0 = hold discount fixed)
+  spreadDur: 3.5,
+  rateDur: 2.5,
+};
+
+export function whatIf(s, d, w) {
+  const tsyBlend = w.tsyWeight2 * w.d2 + (1 - w.tsyWeight2) * w.d10; // bp
+  const dHy = w.linked ? w.dOas + tsyBlend : w.dHy; // bp
+  const dTsyPart = dHy - w.dOas; // the part of the HY yield move that came from Treasuries
+  const lev = d.equityMultiplier;
+
+  const spreadNavPct = -w.spreadDur * (w.dOas / 100) * lev;
+  const rateNavPct = -w.rateDur * (dTsyPart / 100) * lev;
+  const navPct = spreadNavPct + rateNavPct;
+  const newNav = s.nav * (1 + navPct / 100);
+
+  const newPrem = d.premium - w.discSens * (w.dOas / 100);
+  const newPrice = newNav * (1 + newPrem / 100);
+  const dPrice = newPrice - s.price;
+
+  // Split the $ change into its three sources
+  const priceAtOldPrem = (nav) => nav * (1 + d.premium / 100);
+  const spread$ = priceAtOldPrem(s.nav * (1 + spreadNavPct / 100)) - s.price;
+  const rate$ = priceAtOldPrem(s.nav * (1 + navPct / 100)) - s.price - spread$;
+  const disc$ = dPrice - spread$ - rate$;
+
+  // Funding: borrowing reprices off short rates; effect on yearly income per share
+  const borrowedPerShare = s.nav * (lev - 1);
+  const fundingIncome$ = -(w.d2 / 10000) * borrowedPerShare;
+  const fundingPctOfDist = d.annualDist > 0 ? (fundingIncome$ / d.annualDist) * 100 : 0;
+
+  return {
+    levels: {
+      oas: s.oas + w.dOas / 100,
+      hyYield: s.hyYield + dHy / 100,
+      y2: s.y2 + w.d2 / 100,
+      y10: s.y10 + w.d10 / 100,
+    },
+    dHy, dTsyPart, navPct, newNav, newPrem, newPrice, dPrice,
+    pricePct: (dPrice / s.price) * 100,
+    totalReturn12m: (dPrice / s.price) * 100 + d.distYieldPrice,
+    spread$, rate$, disc$, fundingIncome$, fundingPctOfDist,
+    newDistYield: newPrice > 0 ? (d.annualDist / newPrice) * 100 : 0,
+  };
+}
+
+export const WHATIF_PRESETS = [
+  { name: 'Today', v: { dOas: 0, d2: 0, d10: 0, dHy: 0 } },
+  { name: 'Credit relief', note: 'OAS −75 bp', v: { dOas: -75, d2: 0, d10: 0, dHy: -75 } },
+  { name: 'Fed cuts', note: '2Y −50, 10Y −25', v: { dOas: -15, d2: -50, d10: -25, dHy: -52 } },
+  { name: 'Soft landing', note: 'OAS −50, 2Y −30', v: { dOas: -50, d2: -30, d10: -10, dHy: -70 } },
+  { name: 'Risk-off', note: 'OAS +150, 2Y −40', v: { dOas: 150, d2: -40, d10: -30, dHy: 115 } },
+  { name: 'Rates shock', note: '2Y +50, 10Y +60', v: { dOas: 25, d2: 50, d10: 60, dHy: 80 } },
+  { name: '2020-style panic', note: 'OAS +400', v: { dOas: 400, d2: -100, d10: -80, dHy: 310 } },
+];

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import WhatIf from './WhatIf.jsx';
 import {
-  DEFAULT_STATE, TREND_LABELS, derive, classify, scenario, parseQuickUpdate, autoFromData, weeklyTable,
+  DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
 
 const STATE_KEY = 'pdi-tracker-state-v1';
@@ -172,7 +173,6 @@ export default function App() {
 
   const d = useMemo(() => derive(s), [s]);
   const r = useMemo(() => classify(s, d), [s, d]);
-  const sc = useMemo(() => scenario(s, d), [s, d]);
 
   const set = (k) => (v) => setS((p) => ({ ...p, [k]: v }));
   const setTrend = (k) => (v) => setS((p) => ({ ...p, trends: { ...p.trends, [k]: v } }));
@@ -351,6 +351,8 @@ export default function App() {
         </details>
       </Card>
 
+      <WhatIf s={s} d={d} onChange={(w) => setS((p) => ({ ...p, whatif: w }))} />
+
       <div className="grid-main">
         {/* LEFT: INPUTS */}
         <div className="col">
@@ -515,30 +517,6 @@ export default function App() {
                   to fundamentals. That pressure tends to ease in January.
                 </p>
               )}
-            </div>
-          </Card>
-
-          <Card kicker="Sandbox" title="What-if: spreads, rates & discount">
-            <p className="note">
-              A rough sketch of how PDI's price could respond. It assumes durations are linear and leverage is constant, so
-              treat the outputs as direction and magnitude, not forecasts.
-            </p>
-            <div className="two">
-              <NumInput label="HY OAS change" unit="bp" value={s.scen.dOasBps} onChange={setScen('dOasBps')} min={-250} max={300} step={5} />
-              <NumInput label="Treasury change" unit="bp" value={s.scen.dTsyBps} onChange={setScen('dTsyBps')} min={-150} max={150} step={5} />
-            </div>
-            <div className="two">
-              <NumInput label="Target premium / discount" unit="%" value={s.scen.targetPrem} onChange={setScen('targetPrem')} min={-20} max={20} step={0.5} />
-              <div className="two">
-                <NumInput label="Spread dur." unit="yr" value={s.scen.spreadDur} onChange={setScen('spreadDur')} min={0} max={8} step={0.1} />
-                <NumInput label="Rate dur." unit="yr" value={s.scen.rateDur} onChange={setScen('rateDur')} min={0} max={8} step={0.1} />
-              </div>
-            </div>
-            <div className="stats">
-              <Stat label="Portfolio move" value={pct(sc.assetMovePct)} />
-              <Stat label="NAV move (levered)" value={pct(sc.navMovePct)} sub={`NAV → $${sc.newNav.toFixed(2)}`} tone={sc.navMovePct >= 0 ? 'good' : 'bad'} />
-              <Stat label="Implied price" value={`$${sc.newPrice.toFixed(2)}`} sub={`Price return ${pct(sc.priceReturn)}`} tone={sc.priceReturn >= 0 ? 'good' : 'bad'} />
-              <Stat label="+ 12 mo distributions" value={pct(sc.totalReturn12m)} sub="If payout unchanged" tone={sc.totalReturn12m >= 0 ? 'good' : 'bad'} />
             </div>
           </Card>
 

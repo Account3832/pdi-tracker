@@ -179,3 +179,50 @@ button.x:hover { color: var(--bad); }
 .applied b { color: var(--text); font-family: var(--mono); font-weight: 500; font-size: 12px; text-align: right; }
 td.up-good { color: var(--good); }
 td.up-bad { color: var(--bad); }
+
+/* What-if */
+.whatif { border-color: #2f4560; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.presets button { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; padding: 6px 11px; }
+.presets small { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.wi-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; }
+@media (max-width: 860px) { .wi-grid { grid-template-columns: minmax(0, 1fr); } }
+.wi-slider { margin-bottom: 16px; }
+.wi-slider.off { opacity: 0.6; }
+.wi-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.wi-label { font-weight: 600; }
+.wi-level { font-family: var(--mono); display: flex; align-items: center; gap: 2px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+.wi-level input { width: 64px; background: none; border: none; text-align: right; font-family: var(--mono); font-size: 16px; font-weight: 600; }
+.wi-level input:focus { outline: none; }
+.wi-slider input[type='range'] { height: 6px; }
+.wi-sub { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.wi-sub .up { color: var(--bad); }
+.wi-sub .down { color: var(--good); }
+.wi-price { border-radius: 12px; padding: 16px 18px; background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 12px; }
+.wi-price.good { background: var(--good-bg); border-color: rgba(63,207,142,.5); }
+.wi-price.bad { background: var(--bad-bg); border-color: rgba(255,107,107,.5); }
+.wi-price-label { font-size: 13px; color: var(--muted); }
+.wi-price-val { font-family: var(--mono); font-size: 44px; font-weight: 600; line-height: 1.1; }
+.wi-price.good .wi-price-val, .wi-price.good .wi-price-chg { color: var(--good); }
+.wi-price.bad .wi-price-val, .wi-price.bad .wi-price-chg { color: var(--bad); }
+.wi-price-chg { font-family: var(--mono); font-size: 14px; }
+.wi-mini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.wi-mini > div { background: var(--panel-2); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; }
+.wi-mini span { font-size: 12px; color: var(--muted); }
+.wi-mini b { font-family: var(--mono); font-size: 18px; font-weight: 600; }
+.wi-mini b.pos { color: var(--good); } .wi-mini b.neg { color: var(--bad); }
+.wi-mini em { font-style: normal; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+.wi-parts { margin-bottom: 12px; }
+.wi-parts-title { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.wi-part { display: grid; grid-template-columns: 150px minmax(0, 1fr) 70px; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.wi-bar { position: relative; height: 14px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.wi-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+.wi-fill { position: absolute; top: 2px; bottom: 2px; border-radius: 2px; }
+.wi-fill.pos { background: var(--good); } .wi-fill.neg { background: var(--bad); }
+.wi-part-v { font-family: var(--mono); text-align: right; }
+.wi-part-v.pos { color: var(--good); } .wi-part-v.neg { color: var(--bad); }
+.wi-assume { margin-top: 8px; font-size: 13px; }
+.wi-assume summary { cursor: pointer; color: var(--muted); }
+.wi-assume-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+.wi-assume-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+.wi-assume-grid input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-family: var(--mono); }
