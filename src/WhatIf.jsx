@@ -5,12 +5,12 @@ const money = (v) => `${v < 0 ? '−' : '+'}$${Math.abs(v).toFixed(2)}`;
 const pc = (v, dp = 1) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(dp)}%`;
 const bp = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(Math.round(v))} bp`;
 
-function LevelSlider({ label, now, delta, onDelta, min, max, disabled, hint }) {
+function LevelSlider({ label, now, delta, onDelta, min, max, disabled, hint, explain }) {
   const level = now + delta / 100;
   return (
     <div className={`wi-slider ${disabled ? 'off' : ''}`}>
       <div className="wi-row">
-        <span className="wi-label">{label}</span>
+        <span className="wi-label">{label}{explain && <small className="wi-explain">{explain}</small>}</span>
         <span className="wi-level">
           <input
             type="number"
@@ -31,9 +31,12 @@ function LevelSlider({ label, now, delta, onDelta, min, max, disabled, hint }) {
         disabled={disabled}
         onChange={(e) => onDelta(parseInt(e.target.value, 10))}
       />
+      <div className="wi-scale"><span className="down">◀ lower = better for PDI</span><span className="up">higher = worse for PDI ▶</span></div>
       <div className="wi-sub">
-        <span>Today {now.toFixed(2)}%</span>
-        <span className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>{bp(delta)}</span>
+        <span>Today: {now.toFixed(2)}%</span>
+        <span className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>
+          {delta === 0 ? 'no change' : `${delta > 0 ? 'up' : 'down'} ${Math.abs(Math.round(delta))} bp (${(Math.abs(delta) / 100).toFixed(2)}%)`}
+        </span>
       </div>
       {hint && <div className="hint">{hint}</div>}
     </div>
@@ -51,6 +54,15 @@ export default function WhatIf({ s, d, onChange }) {
     { k: 'Discount change', v: r.disc$ },
   ];
   const maxAbs = Math.max(0.01, ...parts.map((p) => Math.abs(p.v)));
+  const changed = [];
+  if (w.dOas) changed.push(`credit spreads ${w.dOas > 0 ? 'widen' : 'narrow'} to ${r.levels.oas.toFixed(2)}%`);
+  if (w.d2) changed.push(`the 2Y ${w.d2 > 0 ? 'rises' : 'falls'} to ${r.levels.y2.toFixed(2)}%`);
+  if (w.d10) changed.push(`the 10Y ${w.d10 > 0 ? 'rises' : 'falls'} to ${r.levels.y10.toFixed(2)}%`);
+  if (!w.linked && w.dHy) changed.push(`the HY yield moves to ${r.levels.hyYield.toFixed(2)}%`);
+  const list = changed.length > 1 ? `${changed.slice(0, -1).join(', ')} and ${changed.at(-1)}` : changed[0];
+  const summary = changed.length
+    ? `In plain English: if ${list}, PDI could ${r.dPrice >= 0 ? 'rise' : 'fall'} to about $${r.newPrice.toFixed(2)}.`
+    : 'Nothing changed yet. Move a slider or pick a scenario to see the effect.';
   const tone = r.dPrice > 0.005 ? 'good' : r.dPrice < -0.005 ? 'bad' : 'neutral';
 
   return (
@@ -58,10 +70,12 @@ export default function WhatIf({ s, d, onChange }) {
       <div className="kicker">What-if</div>
       <h2>Move the market, see PDI's price</h2>
       <p className="note">
-        Drag the sliders to new levels for spreads and Treasury yields. Everything starts at today's readings, and the
-        estimate updates as you drag.
+        <b>How to use:</b> drag a slider (or type a number) to imagine where that rate could go. The box on the right
+        shows what PDI's share price might be if that happened. Or click a ready-made scenario below.
+        Everything starts at today's real readings.
       </p>
 
+      <div className="presets-label">Ready-made scenarios:</div>
       <div className="presets">
         {WHATIF_PRESETS.map((p) => (
           <button key={p.name} onClick={() => set(p.v)} title={p.note}>
@@ -73,11 +87,12 @@ export default function WhatIf({ s, d, onChange }) {
 
       <div className="wi-grid">
         <div className="wi-controls">
-          <LevelSlider label="HY OAS" now={s.oas} delta={w.dOas} min={-250} max={500} onDelta={(v) => set({ dOas: v })} />
-          <LevelSlider label="2-Year Treasury" now={s.y2} delta={w.d2} min={-200} max={150} onDelta={(v) => set({ d2: v })} />
-          <LevelSlider label="10-Year Treasury" now={s.y10} delta={w.d10} min={-200} max={150} onDelta={(v) => set({ d10: v })} />
+          <LevelSlider label="HY OAS (credit spread)" explain="How nervous lenders are. Biggest driver of PDI." now={s.oas} delta={w.dOas} min={-250} max={500} onDelta={(v) => set({ dOas: v })} />
+          <LevelSlider label="2-Year Treasury" explain="Short-term rate; sets PDI's borrowing cost." now={s.y2} delta={w.d2} min={-200} max={150} onDelta={(v) => set({ d2: v })} />
+          <LevelSlider label="10-Year Treasury" explain="Long-term rate; moves bond values." now={s.y10} delta={w.d10} min={-200} max={150} onDelta={(v) => set({ d10: v })} />
           <LevelSlider
             label="HY effective yield"
+            explain="Total junk-bond yield = Treasuries + OAS."
             now={s.hyYield}
             delta={w.linked ? r.dHy : w.dHy}
             min={-400}
@@ -94,22 +109,23 @@ export default function WhatIf({ s, d, onChange }) {
 
         <div className="wi-result">
           <div className={`wi-price ${tone}`}>
-            <div className="wi-price-label">Estimated PDI price</div>
+            <div className="wi-price-label">Estimated PDI share price in this scenario</div>
             <div className="wi-price-val">${r.newPrice.toFixed(2)}</div>
             <div className="wi-price-chg">
-              {money(r.dPrice)} ({pc(r.pricePct)}) from ${s.price.toFixed(2)}
+              {money(r.dPrice)} ({pc(r.pricePct)}) vs. today's ${s.price.toFixed(2)}
             </div>
+            <div className="wi-summary">{summary}</div>
           </div>
 
           <div className="wi-mini">
-            <div><span>NAV</span><b>${r.newNav.toFixed(2)}</b><em>{pc(r.navPct)}</em></div>
-            <div><span>Premium / discount</span><b>{r.newPrem.toFixed(1)}%</b><em>now {d.premium.toFixed(1)}%</em></div>
-            <div><span>Dist. yield on price</span><b>{r.newDistYield.toFixed(2)}%</b><em>now {d.distYieldPrice.toFixed(2)}%</em></div>
-            <div><span>12-mo total return</span><b className={r.totalReturn12m >= 0 ? 'pos' : 'neg'}>{pc(r.totalReturn12m)}</b><em>price + payout</em></div>
+            <div><span>NAV (value of holdings)</span><b>${r.newNav.toFixed(2)}</b><em>{pc(r.navPct)} vs today's ${s.nav.toFixed(2)}</em></div>
+            <div><span>Discount to NAV</span><b>{r.newPrem.toFixed(1)}%</b><em>today {d.premium.toFixed(1)}% · more negative = cheaper</em></div>
+            <div><span>Yield if bought at this price</span><b>{r.newDistYield.toFixed(2)}%</b><em>today {d.distYieldPrice.toFixed(2)}%</em></div>
+            <div><span>1-year total return</span><b className={r.totalReturn12m >= 0 ? 'pos' : 'neg'}>{pc(r.totalReturn12m)}</b><em>price change + 12 monthly payouts, from today</em></div>
           </div>
 
           <div className="wi-parts">
-            <div className="wi-parts-title">Where the price change comes from</div>
+            <div className="wi-parts-title">Where the price change comes from <small>(green bars push the price up, red bars push it down)</small></div>
             {parts.map((p) => (
               <div className="wi-part" key={p.k}>
                 <span className="wi-part-k">{p.k}</span>

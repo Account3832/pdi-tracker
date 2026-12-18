@@ -226,3 +226,20 @@ td.up-bad { color: var(--bad); }
 .wi-assume-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
 .wi-assume-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
 .wi-assume-grid input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-family: var(--mono); }
+
+/* Plain-English labels */
+.intro { margin: -8px 0 14px; color: var(--muted); font-size: 13.5px; }
+.stat-explain { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.badge-plain { font-size: 12.5px; margin-top: 4px; max-width: 280px; }
+.glossary summary { cursor: pointer; }
+.glossary summary span { color: var(--muted); font-size: 13px; }
+.glossary dl { margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px 20px; }
+.glossary dt { font-weight: 600; color: var(--accent); }
+.glossary dd { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.presets-label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.wi-label { display: flex; flex-direction: column; }
+.wi-explain { font-weight: 400; color: var(--muted); font-size: 12px; }
+.wi-scale { display: flex; justify-content: space-between; font-size: 10.5px; margin-top: 2px; opacity: .8; }
+.wi-scale .down { color: var(--good); } .wi-scale .up { color: var(--bad); }
+.wi-summary { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); font-size: 14px; color: var(--text); }
+.wi-parts-title small { font-size: 11.5px; }

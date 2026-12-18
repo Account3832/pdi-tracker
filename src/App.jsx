@@ -86,21 +86,23 @@ function TrendPicker({ metric, value, onChange, label }) {
   );
 }
 
-function Stat({ label, value, sub, tone }) {
+function Stat({ label, value, sub, tone, explain }) {
   return (
     <div className={`stat ${tone || ''}`}>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
       {sub && <div className="stat-sub">{sub}</div>}
+      {explain && <div className="stat-explain">{explain}</div>}
     </div>
   );
 }
 
-function Card({ title, kicker, children, className }) {
+function Card({ title, kicker, children, className, intro }) {
   return (
     <section className={`card ${className || ''}`}>
       {kicker && <div className="kicker">{kicker}</div>}
       {title && <h2>{title}</h2>}
+      {intro && <p className="intro">{intro}</p>}
       {children}
     </section>
   );
@@ -237,12 +239,20 @@ export default function App() {
             <div className="badge-k">Current regime</div>
             <div className="badge-name">{r.regime.name}</div>
             <div className="badge-score">{r.passCount} pass · {r.checks.length - r.passCount - r.failCount} watch · {r.failCount} fail</div>
+            <div className="badge-plain">{REGIME_PLAIN[r.regime.key]}</div>
           </div>
         </div>
       </header>
 
+      <details className="card glossary">
+        <summary><b>New here? Key terms in plain English</b> <span>(click to open)</span></summary>
+        <dl>
+          {GLOSSARY.map(([t, d]) => (<div key={t}><dt>{t}</dt><dd>{d}</dd></div>))}
+        </dl>
+      </details>
+
       {/* LIVE DATA */}
-      <Card kicker="Automatic updates" title="Live data feed" className="live">
+      <Card kicker="Automatic updates" title="Live data feed" className="live" intro="Market numbers pulled in automatically every weekday. Green ✓ means that number arrived. In the table, green means the number moved in a good direction for PDI that week and red means a bad one.">
         {liveStatus === 'loading' && <p className="note">Loading data feed…</p>}
         {liveStatus === 'missing' && (
           <p className="note">No data feed found. Once deployed to GitHub, the scheduled workflow pulls fresh data each weekday and this panel fills in automatically. Manual inputs still work.</p>
@@ -317,7 +327,7 @@ export default function App() {
       </Card>
 
       {/* QUICK UPDATE */}
-      <Card kicker="Quick update" title="Paste a plain-English market update" className="quick">
+      <Card kicker="Quick update" title="Paste a plain-English market update" className="quick" intro="Optional. Type a change you read in the news, and the matching inputs below will update.">
         <div className="quick-row">
           <textarea
             value={quick}
@@ -356,31 +366,31 @@ export default function App() {
       <div className="grid-main">
         {/* LEFT: INPUTS */}
         <div className="col">
-          <Card kicker="Inputs" title="PDI fund">
-            <NumInput label="Market price" live={lv('price')} unit="$" value={s.price} onChange={set('price')} min={5} max={30} step={0.01} />
-            <NumInput label="NAV" live={lv('nav')} unit="$" value={s.nav} onChange={set('nav')} min={5} max={30} step={0.01} />
-            <NumInput label="Monthly distribution" unit="$" value={s.monthlyDist} onChange={set('monthlyDist')} min={0} max={0.5} step={0.0005} />
+          <Card kicker="Inputs" title="PDI fund" intro="Facts about the fund itself. Price and NAV fill in automatically; the rest you can update from PIMCO's monthly reports.">
+            <NumInput label="Market price" hint="What one share costs on the stock market today." live={lv('price')} unit="$" value={s.price} onChange={set('price')} min={5} max={30} step={0.01} />
+            <NumInput label="NAV" hint="Net asset value: what PDI's holdings are actually worth, per share." live={lv('nav')} unit="$" value={s.nav} onChange={set('nav')} min={5} max={30} step={0.01} />
+            <NumInput label="Monthly distribution" hint="Cash PDI pays per share each month. Check PIMCO's site; this one is not automatic." unit="$" value={s.monthlyDist} onChange={set('monthlyDist')} min={0} max={0.5} step={0.0005} />
             <NumInput label="Distribution coverage" unit="%" value={s.coverage} onChange={set('coverage')} min={50} max={150} step={1} hint="Net investment income ÷ distributions (from PIMCO's monthly UNII report)." />
             <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.5} hint="PDI has typically run roughly 37–42% of total managed assets." />
             <div className="two">
-              <NumInput label="Hist. avg premium" unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />
-              <NumInput label="Hist. std dev" unit="pts" value={s.histStdPrem} onChange={set('histStdPrem')} min={0.5} max={15} step={0.1} />
+              <NumInput label="Hist. avg premium" hint="PDI's usual price vs NAV over the years." unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />
+              <NumInput label="Hist. std dev" hint="How much that usually swings." unit="pts" value={s.histStdPrem} onChange={set('histStdPrem')} min={0.5} max={15} step={0.1} />
             </div>
           </Card>
 
-          <Card kicker="Inputs" title="Credit">
-            <NumInput label="ICE BofA US HY OAS" live={lv('oas')} unit="%" value={s.oas} onChange={set('oas')} min={2} max={12} step={0.01} hint="Spread over the Treasury spot curve, adjusted for embedded call options." />
-            <NumInput label="ICE BofA US HY Effective Yield" live={lv('hyYield')} unit="%" value={s.hyYield} onChange={set('hyYield')} min={3} max={16} step={0.01} />
-            <NumInput label="Weeks the OAS trend has held" live={lv('oasWeeks')} unit="wks" value={s.oasWeeks} onChange={set('oasWeeks')} min={0} max={12} step={1} />
+          <Card kicker="Inputs" title="Credit" intro="How nervous lenders are about riskier companies. PDI owns a lot of this kind of debt, so these numbers matter most.">
+            <NumInput label="ICE BofA US HY OAS" live={lv('oas')} unit="%" value={s.oas} onChange={set('oas')} min={2} max={12} step={0.01} hint="Extra yield investors demand to lend to riskier companies. Rising = fear (bad for PDI); falling = confidence (good)." />
+            <NumInput label="ICE BofA US HY Effective Yield" hint="Total yield on junk bonds = Treasury yield + OAS. Higher usually means bond prices fell." live={lv('hyYield')} unit="%" value={s.hyYield} onChange={set('hyYield')} min={3} max={16} step={0.01} />
+            <NumInput label="Weeks the OAS trend has held" hint="Turns usually need 3+ weeks to be trusted." live={lv('oasWeeks')} unit="wks" value={s.oasWeeks} onChange={set('oasWeeks')} min={0} max={12} step={1} />
             <label className="check">
               <input type="checkbox" checked={s.oasLowerHighs} onChange={(e) => set('oasLowerHighs')(e.target.checked)} />
               OAS is making <b>lower highs</b> on each bounce
             </label>
           </Card>
 
-          <Card kicker="Inputs" title="Rates & backdrop">
-            <NumInput label="2-Year Treasury" live={lv('y2')} unit="%" value={s.y2} onChange={set('y2')} min={0} max={7} step={0.01} />
-            <NumInput label="10-Year Treasury" live={lv('y10')} unit="%" value={s.y10} onChange={set('y10')} min={0} max={7} step={0.01} />
+          <Card kicker="Inputs" title="Rates & backdrop" intro="Interest rates and market fear. PDI borrows money, so short-term rates change its costs.">
+            <NumInput label="2-Year Treasury" hint="Short-term rate. Tracks where the Fed is headed and drives PDI's borrowing cost. Lower is better for PDI." live={lv('y2')} unit="%" value={s.y2} onChange={set('y2')} min={0} max={7} step={0.01} />
+            <NumInput label="10-Year Treasury" hint="Long-term rate. Affects the value of PDI's longer bonds. Lower is generally better for PDI." live={lv('y10')} unit="%" value={s.y10} onChange={set('y10')} min={0} max={7} step={0.01} />
             <div className="fed">
               <span className="trend-label">Fed rate expectations</span>
               <div className="seg">
@@ -393,7 +403,7 @@ export default function App() {
             <NumInput label="Funding spread over 2Y (assumption)" unit="%" value={s.repoSpread} onChange={set('repoSpread')} min={0} max={2} step={0.05} />
           </Card>
 
-          <Card kicker="Inputs" title="Multi-week trend direction (2–4+ weeks)">
+          <Card kicker="Inputs" title="Multi-week trend direction (2–4+ weeks)" intro="Which way each number has been heading over the last month. Green buttons are good for PDI, red are bad.">
             <p className="note">{applied.length ? 'Set automatically from the 4-week change in the data feed. You can still override them.' : 'Set these from what you see on a weekly chart, not one or two days of moves.'}</p>
             <TrendPicker metric="oas" label="HY OAS" value={s.trends.oas} onChange={setTrend('oas')} />
             <TrendPicker metric="hyYield" label="HY effective yield" value={s.trends.hyYield} onChange={setTrend('hyYield')} />
@@ -407,18 +417,18 @@ export default function App() {
 
         {/* RIGHT: OUTPUTS */}
         <div className="col">
-          <Card kicker="Readout" title="Valuation & yield">
+          <Card kicker="Readout" title="Valuation & yield" intro="Is PDI cheap or expensive, and how much does it pay? These are calculated from the inputs.">
             <div className="stats">
-              <Stat label="Premium / discount" value={pct(d.premium)} sub={d.discountSignal.label} tone={d.discountSignal.tone} />
-              <Stat label="Discount z-score" value={signed(d.z)} sub={d.zSignal.label} tone={d.zSignal.tone} />
-              <Stat label="Dist. yield on price" value={pct(d.distYieldPrice)} sub={`$${d.annualDist.toFixed(3)} / yr`} />
-              <Stat label="Dist. yield on NAV" value={pct(d.distYieldNav)} sub="What the portfolio must earn" />
-              <Stat label="2s10s curve" value={`${signed(d.curveBps, 0)} bp`} sub={d.curveShape} />
-              <Stat label="Levered carry" value={`${signed(d.carrySpread)} pts`} sub={`HY yield − est. funding ${d.fundingCost.toFixed(2)}%`} tone={d.carrySpread > 2.5 ? 'good' : d.carrySpread > 1 ? 'neutral' : 'bad'} />
+              <Stat label="Premium / discount" value={pct(d.premium)} sub={d.discountSignal.label} tone={d.discountSignal.tone} explain="Negative = shares sell for less than the holdings are worth (a sale)." />
+              <Stat label="Discount z-score" value={signed(d.z)} sub={d.zSignal.label} tone={d.zSignal.tone} explain="How unusual today's discount is. Below −1 = cheaper than normal." />
+              <Stat label="Dist. yield on price" value={pct(d.distYieldPrice)} sub={`$${d.annualDist.toFixed(3)} / yr`} explain="What you'd earn per year buying at today's price." />
+              <Stat label="Dist. yield on NAV" value={pct(d.distYieldNav)} sub="What the portfolio must earn" explain="If PDI can't earn this, the payout may get cut." />
+              <Stat label="2s10s curve" value={`${signed(d.curveBps, 0)} bp`} sub={d.curveShape} explain="10Y minus 2Y. Upward slope is normal and healthy." />
+              <Stat label="Levered carry" value={`${signed(d.carrySpread)} pts`} sub={`HY yield − est. funding ${d.fundingCost.toFixed(2)}%`} tone={d.carrySpread > 2.5 ? 'good' : d.carrySpread > 1 ? 'neutral' : 'bad'} explain="Profit on borrowed money: what PDI earns minus what it pays to borrow." />
             </div>
           </Card>
 
-          <Card kicker="Regime" title="Regime classification" className={`regime ${r.regime.key}`}>
+          <Card kicker="Regime" title="Regime classification" className={`regime ${r.regime.key}`} intro="The overall picture. ✓ = good sign, ! = watch, ✗ = warning sign.">
             <div className={`regime-head ${r.regime.key}`}>
               <div className="regime-name">{r.regime.name}</div>
               <p>{r.regime.blurb}</p>
@@ -436,7 +446,7 @@ export default function App() {
             </ul>
           </Card>
 
-          <Card kicker="Mechanics" title="How the pieces interact right now">
+          <Card kicker="Mechanics" title="How the pieces interact right now" intro="Why the numbers above matter for PDI, explained with today's values. The shaded box in each part is the bottom line.">
             <div className="mech">
               <h3><span className="num-tag">1</span> 2-Year Treasury → PDI leverage &amp; financing</h3>
               <p>
@@ -520,7 +530,7 @@ export default function App() {
             </div>
           </Card>
 
-          <Card kicker="Tracking" title="Snapshot history">
+          <Card kicker="Tracking" title="Snapshot history" intro="A diary of readings. One row is saved automatically each day new data arrives; you can also save your own.">
             <div className="hist-actions">
               <button className="primary" onClick={snapshot}>Save snapshot</button>
               <button onClick={exportHistory}>Export JSON</button>
@@ -584,6 +594,28 @@ export default function App() {
     </div>
   );
 }
+
+const REGIME_PLAIN = {
+  bear: 'Plain English: conditions are getting worse for PDI. Caution.',
+  mixed: 'Plain English: some signs are improving, but no confirmed turn yet.',
+  bull: 'Plain English: several signs point to things getting better for PDI.',
+};
+
+const GLOSSARY = [
+  ['PDI', 'PIMCO Dynamic Income Fund, a closed-end fund that owns mostly riskier bonds and loans and pays a monthly distribution.'],
+  ['NAV (net asset value)', 'What everything PDI owns is worth, per share. The share price can be above or below it.'],
+  ['Premium / discount', 'How far the share price is from NAV. A −7% discount means you pay $0.93 for $1.00 of holdings.'],
+  ['HY (high yield)', 'Bonds from riskier companies, also called junk bonds. They pay more because they are riskier.'],
+  ['OAS (spread)', 'The extra yield junk bonds pay over safe Treasuries. Rising = investors are nervous; falling = confident.'],
+  ['HY effective yield', 'The total yield on junk bonds: Treasury yield plus OAS.'],
+  ['2Y / 10Y Treasury', 'US government bond yields for 2 and 10 years. The 2Y follows the Fed; the 10Y reflects the longer outlook.'],
+  ['bp (basis point)', 'One hundredth of a percent. 100 bp = 1%. So +25 bp turns 4.00% into 4.25%.'],
+  ['Leverage', 'Borrowed money PDI invests on top of shareholders\' money. It makes gains and losses bigger.'],
+  ['Coverage', 'How much of the payout is earned from income. Under 100% means it pays out more than it earns.'],
+  ['ROC (return of capital)', 'Part of a payout that is your own money handed back, not earnings. Too much shrinks NAV.'],
+  ['VIX', 'The stock market\'s "fear gauge". Under 20 is calm; above 30 is panic.'],
+  ['Regime', 'This tool\'s overall label for conditions: Bearish (worsening), Mixed (unclear) or Constructive (improving).'],
+];
 
 const SOURCE_NAMES = { oas: 'HY OAS', hyYield: 'HY yield', y2: '2Y', y10: '10Y', ff: 'Fed funds', vix: 'VIX', spx: 'S&P 500', price: 'PDI price', nav: 'PDI NAV' };
 
