@@ -45,7 +45,7 @@ const isoDay = (d) => d.toISOString().slice(0, 10);
 const start = isoDay(new Date(Date.now() - LOOKBACK_DAYS * 864e5));
 
 async function get(url, asJson = false) {
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
+  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return asJson ? res.json() : res.text();
 }
@@ -111,12 +111,12 @@ async function cefconnect() {
 // Treasury par yields straight from the US Treasury (backup for 2Y / 10Y)
 async function treasury() {
   const years = [...new Set([new Date(start).getUTCFullYear(), new Date().getUTCFullYear()])];
-  const y2 = [], y10 = [];
+  const y2 = [], y10 = [], ff = [];
   for (const yr of years) {
     const csv = await get(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${yr}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${yr}&page&_format=csv`);
     const [head, ...rows] = csv.trim().split(/\r?\n/);
     const cols = head.split(',').map((c) => c.replace(/"/g, '').trim());
-    const i2 = cols.indexOf('2 Yr'), i10 = cols.indexOf('10 Yr');
+    const i2 = cols.indexOf('2 Yr'), i10 = cols.indexOf('10 Yr'), i1m = cols.indexOf('1 Mo');
     if (i2 < 0 || i10 < 0) throw new Error('unexpected Treasury CSV columns');
     for (const r of rows) {
       const c = r.split(',').map((x) => x.replace(/"/g, '').trim());
@@ -126,12 +126,15 @@ async function treasury() {
       const a = parseFloat(c[i2]), b = parseFloat(c[i10]);
       if (Number.isFinite(a)) y2.push([day, a]);
       if (Number.isFinite(b)) y10.push([day, b]);
+      const m1 = i1m >= 0 ? parseFloat(c[i1m]) : NaN;
+      if (Number.isFinite(m1)) ff.push([day, m1]);
     }
   }
   y2.sort((a, b) => a[0].localeCompare(b[0]));
   y10.sort((a, b) => a[0].localeCompare(b[0]));
+  ff.sort((a, b) => a[0].localeCompare(b[0]));
   if (!y2.length) throw new Error('no rows');
-  return { y2, y10 };
+  return { y2, y10, ff };
 }
 
 // The previously deployed data.json, used to carry forward any series that fails today
@@ -171,10 +174,10 @@ async function main() {
   );
 
   // Backups for anything FRED refused
-  if (!series.y2 || !series.y10) {
+  if (!series.y2 || !series.y10 || !series.ff) {
     try {
       const t = await treasury();
-      for (const k of ['y2', 'y10']) if (!series[k]) { series[k] = t[k]; sources[k] = { ok: true, source: 'US Treasury', last: t[k].at(-1)[0] }; }
+      for (const k of ['y2', 'y10', 'ff']) if (!series[k] && t[k].length) { series[k] = t[k]; sources[k] = { ok: true, source: k === 'ff' ? 'US Treasury 1-month bill (fed funds proxy)' : 'US Treasury', last: t[k].at(-1)[0] }; }
     } catch (e) { /* keep FRED error */ }
   }
   for (const [k, sym, name] of [['vix', '%5EVIX', 'Yahoo ^VIX'], ['spx', '%5EGSPC', 'Yahoo ^GSPC']]) {

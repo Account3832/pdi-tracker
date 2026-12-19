@@ -27,7 +27,7 @@ These are worked out from the data automatically:
 - **OAS trend age**, measured as weeks since the 12-week high (or low)
 - **Lower highs**, meaning the last 3 weekly OAS highs each fell
 
-No API keys are needed. If a source fails, the page marks it and keeps your manual value. Distribution coverage, leverage and the historical premium stay manual. The bundled `public/data.json` holds **sample data** until the first workflow run replaces it. You can also trigger a run yourself under **Actions → Fetch data and deploy → Run workflow**.
+No API keys are required, but FRED often blocks GitHub's servers. For reliable HY OAS and HY yield data, add a free FRED API key as a repository secret named `FRED_API_KEY` (Settings → Secrets and variables → Actions). Treasury yields, VIX, the S&P 500, price and NAV have non-FRED backups, and any series that fails keeps the previous run's data. If a source fails, the page marks it and keeps your manual value. Distribution coverage, leverage and the historical premium stay manual. The bundled `public/data.json` holds **sample data** until the first workflow run replaces it. You can also trigger a run yourself under **Actions → Fetch data and deploy → Run workflow**.
 
 Note: FRED publishes ICE BofA data with about a 1-day lag. CEFConnect usually posts NAV after the close.
 
