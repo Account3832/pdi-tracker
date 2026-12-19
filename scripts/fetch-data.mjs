@@ -22,7 +22,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../public/data.json');
-const LOOKBACK_DAYS = 200;
+const LOOKBACK_DAYS = 400;
 const UA = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
   Accept: 'text/csv,application/json,text/plain,*/*',
@@ -146,7 +146,7 @@ async function previous() {
 }
 
 async function yahooPrice(symbol = 'PDI') {
-  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=6mo&interval=1d`, true);
+  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=1y&interval=1d`, true);
   const r = json?.chart?.result?.[0];
   const ts = r?.timestamp || [];
   const close = r?.indicators?.quote?.[0]?.close || [];

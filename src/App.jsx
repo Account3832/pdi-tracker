@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import WhatIf from './WhatIf.jsx';
 import { LineChart, Sparkline } from './Charts.jsx';
+import Outlook from './Outlook.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -230,7 +231,7 @@ export default function App() {
   const chartSeries = useMemo(() => {
     const ps = liveData?.series?.price, ns = liveData?.series?.nav;
     if (!ps || !ns) return null;
-    const days = { '1M': 31, '3M': 92, '6M': 190 }[range];
+    const days = { '1M': 31, '3M': 92, '6M': 184, '1Y': 366 }[range];
     const lastT = new Date(ps[ps.length - 1][0] + 'T00:00:00Z').getTime();
     const cut = (arr) => arr.filter(([dt]) => new Date(dt + 'T00:00:00Z').getTime() >= lastT - days * 864e5);
     return [{ name: 'Price', color: C_PRICE, data: cut(ps) }, { name: 'NAV', color: C_NAV, data: cut(ns) }];
@@ -294,7 +295,7 @@ export default function App() {
                 <span><i style={{ background: C_NAV }} />NAV</span>
               </div>
               <div className="seg-tabs" role="tablist">
-                {['1M', '3M', '6M'].map((k) => (
+                {['1M', '3M', '6M', '1Y'].map((k) => (
                   <button key={k} role="tab" aria-selected={range === k} className={range === k ? 'on' : ''} onClick={() => setRange(k)}>{k}</button>
                 ))}
               </div>
@@ -362,6 +363,12 @@ export default function App() {
       </section>
 
       <main className="wrap">
+        {/* OUTLOOK */}
+        <section id="outlook" className="section">
+          <SectionHead eyebrow="Outlook" title="Where could PDI's price be in 1, 3, 6 and 12 months?" text="A range of plausible prices, not a single prediction. Nobody can know the future price; this shows how wide the possibilities are, based on how PDI has actually moved." />
+          <Outlook s={s} d={d} data={liveData} opts={s.outlook} onOpts={(o) => setS((p) => ({ ...p, outlook: o }))} />
+        </section>
+
         {/* WHAT-IF */}
         <section id="whatif" className="section">
           <SectionHead eyebrow="Scenario planner" title="What happens to PDI if rates or spreads move?" text="Drag the sliders or pick a ready-made scenario. The estimate starts from today's real readings." />
@@ -755,7 +762,7 @@ function SectionHead({ eyebrow, title, text }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },

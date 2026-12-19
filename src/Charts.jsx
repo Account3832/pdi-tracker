@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 // Measure an element's width so SVGs draw at real pixel size
-function useWidth() {
+export function useWidth() {
   const ref = useRef(null);
   const [w, setW] = useState(600);
   useEffect(() => {

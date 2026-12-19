@@ -578,3 +578,71 @@ export const WHATIF_PRESETS = [
   { name: 'Rates shock', note: '2Y +50, 10Y +60', v: { dOas: 25, d2: 50, d10: 60, dHy: 80 } },
   { name: '2020-style panic', note: 'OAS +400', v: { dOas: 400, d2: -100, d10: -80, dHy: 310 } },
 ];
+
+// ---------------------------------------------------------------------------
+// Outlook: a statistical range for PDI's price at future horizons.
+// NOT a forecast. Centre = today's price adjusted for (a) NAV drift from the
+// payout running ahead of / behind income and (b) the discount drifting part
+// way back to its recent average. Spread = recent realised volatility,
+// widening with the square root of time (lognormal).
+// ---------------------------------------------------------------------------
+const Z = { p10: -1.2816, p25: -0.6745, p75: 0.6745, p90: 1.2816 };
+
+function normCdf(x) {
+  // Abramowitz–Stegun approximation
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+}
+
+export function realisedVol(priceSeries, days = 252) {
+  if (!priceSeries || priceSeries.length < 30) return null;
+  const px = priceSeries.slice(-(days + 1)).map((r) => r[1]);
+  const rets = [];
+  for (let i = 1; i < px.length; i++) rets.push(Math.log(px[i] / px[i - 1]));
+  const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+  const v = rets.reduce((a, b) => a + (b - mean) ** 2, 0) / (rets.length - 1);
+  return Math.sqrt(v * 252) * 100; // annualised %
+}
+
+export const OUTLOOK_DEFAULTS = { volMode: 'auto', vol: 18, volFloor: 12, halfLifeMo: 6, useReversion: true, useCoverage: true };
+
+export function outlook(s, d, data, opts) {
+  const o = { ...OUTLOOK_DEFAULTS, ...(opts || {}) };
+  const series = data?.series || {};
+  const auto = realisedVol(series.price);
+  const volPct = o.volMode === 'auto' ? Math.max(auto ?? o.vol, o.volFloor) : o.vol;
+  const floored = o.volMode === 'auto' && (auto ?? 0) < o.volFloor;
+  const sigma = volPct / 100;
+
+  const prem = premiumSeries(series.price, series.nav);
+  const avgPrem = prem && prem.length > 40 ? prem.reduce((a, r) => a + r[1], 0) / prem.length : s.histMeanPrem;
+
+  // NAV drift per year from coverage (payout not earned comes out of NAV, extra income adds to it)
+  const navDriftYr = o.useCoverage ? ((s.coverage - 100) / 100) * (d.distYieldNav / 100) : 0;
+
+  const at = (hYears) => {
+    const navFactor = Math.exp(navDriftYr * hYears);
+    const premH = o.useReversion ? avgPrem + (d.premium - avgPrem) * 0.5 ** ((hYears * 12) / o.halfLifeMo) : d.premium;
+    const center = s.price * navFactor * ((1 + premH / 100) / (1 + d.premium / 100));
+    const sd = sigma * Math.sqrt(hYears);
+    const q = (z) => center * Math.exp(z * sd);
+    const payouts = s.monthlyDist * Math.round(hYears * 12);
+    const probUp = hYears > 0 && sd > 0 ? 1 - normCdf(Math.log(s.price / center) / sd) : 0.5;
+    const probUpTR = hYears > 0 && sd > 0 ? 1 - normCdf(Math.log(Math.max(0.01, s.price - payouts) / center) / sd) : 0.5;
+    return { h: hYears, center, p10: q(Z.p10), p25: q(Z.p25), p75: q(Z.p75), p90: q(Z.p90), premH, payouts, probUp, probUpTR };
+  };
+
+  const horizons = [
+    { key: '1M', label: '1 month', h: 1 / 12 },
+    { key: '3M', label: '3 months', h: 3 / 12 },
+    { key: '6M', label: '6 months', h: 6 / 12 },
+    { key: '1Y', label: '1 year', h: 1 },
+  ].map((x) => ({ ...x, ...at(x.h) }));
+
+  const fan = [];
+  for (let m = 0; m <= 12; m++) fan.push(at(m / 12));
+
+  return { volPct, autoVol: auto, floored, avgPrem, navDriftYr, horizons, fan, opts: o };
+}
