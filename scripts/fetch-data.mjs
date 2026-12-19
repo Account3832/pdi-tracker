@@ -39,6 +39,12 @@ const FRED = {
   ff: 'DFF',
   vix: 'VIXCLS',
   spx: 'SP500',
+  ccc: 'BAMLH0A3HYC', // ICE BofA CCC & lower OAS
+  bb: 'BAMLH0A1HYBB', // ICE BofA BB OAS
+  stlfsi: 'STLFSI4', // St. Louis Fed Financial Stress Index (weekly)
+  nfci: 'NFCI', // Chicago Fed National Financial Conditions Index (weekly)
+  sloos: 'DRTSCILM', // Senior Loan Officer Survey: net % of banks tightening C&I loans (quarterly)
+  delinq: 'DRBLACBS', // Delinquency rate on business loans (quarterly)
 };
 
 const isoDay = (d) => d.toISOString().slice(0, 10);
@@ -51,16 +57,17 @@ async function get(url, asJson = false) {
 }
 
 async function fred(id) {
+  const from = ['DRTSCILM', 'DRBLACBS'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
   if (FRED_KEY) {
     // Official API (free key) — most reliable from cloud servers
-    const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${FRED_KEY}&file_type=json&observation_start=${start}`, true);
+    const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${FRED_KEY}&file_type=json&observation_start=${from}`, true);
     const out = (j.observations || []).map((o) => [o.date, parseFloat(o.value)]).filter((r) => Number.isFinite(r[1]));
     if (!out.length) throw new Error('no observations');
     return out;
   }
   let csv;
   for (let attempt = 0; attempt < 3; attempt++) {
-    try { csv = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`); break; }
+    try { csv = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`); break; }
     catch (e) { if (attempt === 2) throw e; await sleep(1500 * (attempt + 1)); }
   }
   const rows = csv.trim().split(/\r?\n/).slice(1);
@@ -179,6 +186,10 @@ async function main() {
       const t = await treasury();
       for (const k of ['y2', 'y10', 'ff']) if (!series[k] && t[k].length) { series[k] = t[k]; sources[k] = { ok: true, source: k === 'ff' ? 'US Treasury 1-month bill (fed funds proxy)' : 'US Treasury', last: t[k].at(-1)[0] }; }
     } catch (e) { /* keep FRED error */ }
+  }
+  for (const [k, sym, name] of [['hyg', 'HYG', 'Yahoo HYG (HY bond ETF)'], ['vix3m', '%5EVIX3M', 'Yahoo ^VIX3M']]) {
+    try { series[k] = await yahooPrice(sym); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; }
+    catch (e) { sources[k] = { ok: false, source: name, error: String(e.message || e) }; }
   }
   for (const [k, sym, name] of [['vix', '%5EVIX', 'Yahoo ^VIX'], ['spx', '%5EGSPC', 'Yahoo ^GSPC']]) {
     if (series[k]) continue;

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import WhatIf from './WhatIf.jsx';
 import { LineChart, Sparkline } from './Charts.jsx';
 import Outlook from './Outlook.jsx';
+import Turnaround from './Turnaround.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -363,6 +364,12 @@ export default function App() {
       </section>
 
       <main className="wrap">
+        {/* TURNAROUND */}
+        <section id="turnaround" className="section">
+          <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." />
+          <Turnaround data={liveData} s={s} d={d} />
+        </section>
+
         {/* OUTLOOK */}
         <section id="outlook" className="section">
           <SectionHead eyebrow="Outlook" title="Where could PDI's price be in 1, 3, 6 and 12 months?" text="A range of plausible prices, not a single prediction. Nobody can know the future price; this shows how wide the possibilities are, based on how PDI has actually moved." />
@@ -762,7 +769,7 @@ function SectionHead({ eyebrow, title, text }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
