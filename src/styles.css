@@ -382,3 +382,4 @@ button.x:hover { color: var(--bad); }
 .wi-assume-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); font-size: 12.5px; }
 .wi-assume-grid input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
 .src.stale { background: var(--warn-bg); color: var(--warn); }
+.stale-note { color: var(--warn); font-weight: 500; }

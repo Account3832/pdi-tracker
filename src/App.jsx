@@ -354,7 +354,7 @@ export default function App() {
                 </div>
                 <div className="metric-val">{m.fmt(s[m.key])}</div>
                 <Sparkline data={ser ? ser.slice(-63) : null} color={C_PRICE} format={m.fmt} />
-                <div className="metric-cap">{m.cap}</div>
+                <div className="metric-cap">{liveStatus === 'ok' && !ser ? <span className="stale-note">Not updating: source unavailable. Showing last saved value.</span> : m.cap}</div>
               </div>
             );
           })}
