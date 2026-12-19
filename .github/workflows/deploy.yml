@@ -30,6 +30,8 @@ jobs:
       - name: Fetch latest market data
         run: npm run fetch-data
         continue-on-error: true
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

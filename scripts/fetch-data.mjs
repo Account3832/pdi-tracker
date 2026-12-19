@@ -23,7 +23,13 @@ import { fileURLToPath } from 'node:url';
 
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../public/data.json');
 const LOOKBACK_DAYS = 200;
-const UA = { 'User-Agent': 'Mozilla/5.0 (pdi-tracker; +https://github.com)', Accept: '*/*' };
+const UA = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+  Accept: 'text/csv,application/json,text/plain,*/*',
+  'Accept-Language': 'en-US,en;q=0.9',
+};
+const FRED_KEY = process.env.FRED_API_KEY || '';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FRED = {
   oas: 'BAMLH0A0HYM2',
@@ -45,7 +51,18 @@ async function get(url, asJson = false) {
 }
 
 async function fred(id) {
-  const csv = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`);
+  if (FRED_KEY) {
+    // Official API (free key) — most reliable from cloud servers
+    const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${FRED_KEY}&file_type=json&observation_start=${start}`, true);
+    const out = (j.observations || []).map((o) => [o.date, parseFloat(o.value)]).filter((r) => Number.isFinite(r[1]));
+    if (!out.length) throw new Error('no observations');
+    return out;
+  }
+  let csv;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { csv = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}`); break; }
+    catch (e) { if (attempt === 2) throw e; await sleep(1500 * (attempt + 1)); }
+  }
   const rows = csv.trim().split(/\r?\n/).slice(1);
   const out = [];
   for (const r of rows) {
@@ -91,6 +108,40 @@ async function cefconnect() {
   return { price, nav };
 }
 
+// Treasury par yields straight from the US Treasury (backup for 2Y / 10Y)
+async function treasury() {
+  const years = [...new Set([new Date(start).getUTCFullYear(), new Date().getUTCFullYear()])];
+  const y2 = [], y10 = [];
+  for (const yr of years) {
+    const csv = await get(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${yr}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${yr}&page&_format=csv`);
+    const [head, ...rows] = csv.trim().split(/\r?\n/);
+    const cols = head.split(',').map((c) => c.replace(/"/g, '').trim());
+    const i2 = cols.indexOf('2 Yr'), i10 = cols.indexOf('10 Yr');
+    if (i2 < 0 || i10 < 0) throw new Error('unexpected Treasury CSV columns');
+    for (const r of rows) {
+      const c = r.split(',').map((x) => x.replace(/"/g, '').trim());
+      const [mm, dd, yyyy] = c[0].split('/');
+      const day = `${yyyy}-${mm}-${dd}`;
+      if (day < start) continue;
+      const a = parseFloat(c[i2]), b = parseFloat(c[i10]);
+      if (Number.isFinite(a)) y2.push([day, a]);
+      if (Number.isFinite(b)) y10.push([day, b]);
+    }
+  }
+  y2.sort((a, b) => a[0].localeCompare(b[0]));
+  y10.sort((a, b) => a[0].localeCompare(b[0]));
+  if (!y2.length) throw new Error('no rows');
+  return { y2, y10 };
+}
+
+// The previously deployed data.json, used to carry forward any series that fails today
+async function previous() {
+  const repo = process.env.GITHUB_REPOSITORY; // owner/name inside GitHub Actions
+  const url = process.env.PAGES_URL || (repo ? `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split('/')[1]}/data.json` : null);
+  if (!url) return null;
+  try { return await get(`${url}?t=${Date.now()}`, true); } catch { return null; }
+}
+
 async function yahooPrice(symbol = 'PDI') {
   const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=6mo&interval=1d`, true);
   const r = json?.chart?.result?.[0];
@@ -119,6 +170,18 @@ async function main() {
     })
   );
 
+  // Backups for anything FRED refused
+  if (!series.y2 || !series.y10) {
+    try {
+      const t = await treasury();
+      for (const k of ['y2', 'y10']) if (!series[k]) { series[k] = t[k]; sources[k] = { ok: true, source: 'US Treasury', last: t[k].at(-1)[0] }; }
+    } catch (e) { /* keep FRED error */ }
+  }
+  for (const [k, sym, name] of [['vix', '%5EVIX', 'Yahoo ^VIX'], ['spx', '%5EGSPC', 'Yahoo ^GSPC']]) {
+    if (series[k]) continue;
+    try { series[k] = await yahooPrice(sym); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; } catch { /* keep FRED error */ }
+  }
+
   try {
     const { price, nav } = await cefconnect();
     series.price = price;
@@ -142,6 +205,14 @@ async function main() {
     }
   }
 
+  // Carry forward yesterday's data for anything still missing
+  const prev = await previous();
+  for (const k of Object.keys(sources)) {
+    if (sources[k].ok || !prev?.series?.[k]?.length) continue;
+    series[k] = prev.series[k];
+    sources[k] = { ok: true, stale: true, source: `${sources[k].source} (failed today — kept previous data)`, last: series[k].at(-1)[0], error: sources[k].error };
+  }
+
   const okCount = Object.values(sources).filter((s) => s.ok).length;
   if (okCount === 0) {
     // Keep whatever data.json already exists rather than overwriting it with nothing
@@ -155,7 +226,7 @@ async function main() {
   await mkdir(dirname(OUT), { recursive: true });
   await writeFile(OUT, JSON.stringify(data));
   console.log(`Wrote ${OUT}`);
-  for (const [k, s] of Object.entries(sources)) console.log(`  ${s.ok ? '✓' : '✗'} ${k.padEnd(8)} ${s.source}${s.ok ? ` (last ${s.last})` : ` — ${s.error}`}`);
+  for (const [k, s] of Object.entries(sources)) console.log(`  ${s.ok ? (s.stale ? '~' : '✓') : '✗'} ${k.padEnd(8)} ${s.source}${s.ok ? ` (last ${s.last})` : ` — ${s.error}`}`);
 }
 
 main();

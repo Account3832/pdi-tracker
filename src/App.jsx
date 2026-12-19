@@ -515,7 +515,7 @@ export default function App() {
                 </div>
                 <div className="sources">
                   {Object.entries(liveData.sources || {}).map(([k, v]) => (
-                    <span key={k} className={`src ${v.ok ? 'ok' : 'miss'}`} title={v.ok ? `${v.source}, last ${v.last}` : `${v.source}: ${v.error}`}>
+                    <span key={k} className={`src ${v.ok ? (v.stale ? 'stale' : 'ok') : 'miss'}`} title={v.ok ? `${v.source}, last ${v.last}` : `${v.source}: ${v.error}`}>
                       {v.ok ? '✓' : '✗'} {SOURCE_NAMES[k] || k}{v.ok && v.last ? ` · ${v.last.slice(5)}` : ''}
                     </span>
                   ))}
