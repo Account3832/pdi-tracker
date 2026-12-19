@@ -52,19 +52,19 @@ a { color: var(--accent-ink); text-decoration: none; }
   background: rgba(255, 255, 255, 0.82); backdrop-filter: saturate(180%) blur(14px);
   border-bottom: 1px solid var(--line);
 }
-.nav-inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; gap: 28px; }
+.nav-inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; gap: 18px; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 17px; color: var(--ink); letter-spacing: -0.01em; white-space: nowrap; }
 .brand-mark { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #635bff, #00d4ff); display: flex; align-items: flex-end; justify-content: center; gap: 2px; padding: 6px 5px; }
 .brand-mark i { width: 3px; background: #fff; border-radius: 2px; }
 .brand-mark i:nth-child(1) { height: 6px; } .brand-mark i:nth-child(2) { height: 10px; } .brand-mark i:nth-child(3) { height: 14px; }
 .nav-links { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
 .nav-links::-webkit-scrollbar { display: none; }
-.nav-links a { flex: none; color: var(--ink-2); font-size: 14px; font-weight: 500; padding: 8px 12px; border-radius: 8px; white-space: nowrap; }
+.nav-links a { flex: none; color: var(--ink-2); font-size: 14px; font-weight: 500; padding: 8px 9px; border-radius: 8px; white-space: nowrap; }
 .nav-links a:hover { background: var(--panel-2); color: var(--ink); }
 .status-pill { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
 .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .status-pill.on .dot { background: #12b76a; box-shadow: 0 0 0 3px rgba(18, 183, 106, 0.18); }
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .nav-inner { flex-wrap: wrap; height: auto; padding-top: 10px; gap: 8px 12px; justify-content: space-between; }
   .nav-links { order: 3; flex: 1 0 100%; margin: 0 -8px; padding-bottom: 6px; }
   .nav-links a { padding: 6px 10px; font-size: 13.5px; }
