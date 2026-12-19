@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import WhatIf from './WhatIf.jsx';
+import { LineChart, Sparkline } from './Charts.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -225,34 +226,282 @@ export default function App() {
   // Decomposition bar for HY effective yield
   const tsyShare = Math.max(0, Math.min(100, (d.hyTsyComponent / s.hyYield) * 100));
 
+  const [range, setRange] = useState('6M');
+  const chartSeries = useMemo(() => {
+    const ps = liveData?.series?.price, ns = liveData?.series?.nav;
+    if (!ps || !ns) return null;
+    const days = { '1M': 31, '3M': 92, '6M': 190 }[range];
+    const lastT = new Date(ps[ps.length - 1][0] + 'T00:00:00Z').getTime();
+    const cut = (arr) => arr.filter(([dt]) => new Date(dt + 'T00:00:00Z').getTime() >= lastT - days * 864e5);
+    return [{ name: 'Price', color: C_PRICE, data: cut(ps) }, { name: 'NAV', color: C_NAV, data: cut(ns) }];
+  }, [liveData, range]);
+  const dayChg = useMemo(() => {
+    const ps = liveData?.series?.price;
+    if (!ps || ps.length < 2) return null;
+    const a = ps[ps.length - 2][1], b = ps[ps.length - 1][1];
+    return { v: b - a, p: (b / a - 1) * 100 };
+  }, [liveData]);
+  const asOfLabel = useMemo(() => {
+    const last = liveData?.series?.price?.at(-1)?.[0];
+    return last ? new Date(last + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  }, [liveData]);
+
   return (
     <div className="app">
-      <header className="top">
-        <div>
-          <div className="eyebrow">Credit regime tracker</div>
-          <h1>PDI Turnaround &amp; Intermarket Monitor</h1>
-          <p className="sub">PIMCO Dynamic Income Fund · HY spreads · Treasury curve · discount to NAV</p>
-        </div>
-        <div className={`badge ${r.regime.key}`}>
-          <span className="badge-dot" />
-          <div>
-            <div className="badge-k">Current regime</div>
-            <div className="badge-name">{r.regime.name}</div>
-            <div className="badge-score">{r.passCount} pass · {r.checks.length - r.passCount - r.failCount} watch · {r.failCount} fail</div>
-            <div className="badge-plain">{REGIME_PLAIN[r.regime.key]}</div>
+      <nav className="topnav">
+        <div className="nav-inner">
+          <a href="#overview" className="brand">
+            <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+            PDI Monitor
+          </a>
+          <div className="nav-links">
+            {NAV.map(([id, l]) => <a key={id} href={`#${id}`}>{l}</a>)}
           </div>
+          <span className={`status-pill ${liveStatus === 'ok' && !liveData?.sample ? 'on' : ''}`}>
+            <span className="dot" />
+            {liveStatus === 'ok' ? (liveData?.sample ? 'Sample data' : `Live · ${asOfLabel}`) : liveStatus === 'loading' ? 'Loading' : 'Manual mode'}
+          </span>
         </div>
-      </header>
+      </nav>
 
-      <details className="card glossary">
-        <summary><b>New here? Key terms in plain English</b> <span>(click to open)</span></summary>
-        <dl>
-          {GLOSSARY.map(([t, d]) => (<div key={t}><dt>{t}</dt><dd>{d}</dd></div>))}
-        </dl>
-      </details>
+      {/* HERO */}
+      <section id="overview" className="hero">
+        <div className="hero-bg" aria-hidden="true" />
+        <div className="wrap hero-grid">
+          <div className="hero-main panel">
+            <div className="ticker-row">
+              <span className="ticker">PDI</span>
+              <span className="fund-name">PIMCO Dynamic Income Fund · NYSE</span>
+            </div>
+            <div className="price-row">
+              <div className="big-price">${s.price.toFixed(2)}</div>
+              {dayChg && (
+                <div className={`chg ${dayChg.v >= 0 ? 'pos' : 'neg'}`}>
+                  {dayChg.v >= 0 ? '▲' : '▼'} ${Math.abs(dayChg.v).toFixed(2)} ({Math.abs(dayChg.p).toFixed(2)}%)
+                  <span> last close</span>
+                </div>
+              )}
+            </div>
+            <div className="hero-facts">
+              <div><span>NAV</span><b>${s.nav.toFixed(2)}</b></div>
+              <div><span>Discount</span><b className={d.premium < 0 ? 'pos' : ''}>{pct(d.premium)}</b></div>
+              <div><span>Distribution yield</span><b>{pct(d.distYieldPrice)}</b></div>
+              <div><span>Leverage</span><b>{s.leverage}%</b></div>
+            </div>
+            <div className="chart-head">
+              <div className="legend">
+                <span><i style={{ background: C_PRICE }} />Market price</span>
+                <span><i style={{ background: C_NAV }} />NAV</span>
+              </div>
+              <div className="seg-tabs" role="tablist">
+                {['1M', '3M', '6M'].map((k) => (
+                  <button key={k} role="tab" aria-selected={range === k} className={range === k ? 'on' : ''} onClick={() => setRange(k)}>{k}</button>
+                ))}
+              </div>
+            </div>
+            {chartSeries ? (
+              <LineChart series={chartSeries} height={260} format={(v) => `$${v.toFixed(2)}`} ariaLabel="PDI market price and NAV over time" />
+            ) : (
+              <div className="chart-empty">The price chart appears once the data feed has loaded.</div>
+            )}
+            <p className="chart-note">When the blue line sits below the orange one, PDI trades at a discount: you pay less than the holdings are worth.</p>
+          </div>
 
-      {/* LIVE DATA */}
-      <Card kicker="Automatic updates" title="Live data feed" className="live" intro="Market numbers pulled in automatically every weekday. Green ✓ means that number arrived. In the table, green means the number moved in a good direction for PDI that week and red means a bad one.">
+          <aside className={`regime-card ${r.regime.key}`}>
+            <div className="eyebrow">Current regime</div>
+            <div className="regime-title"><span className="pulse" />{r.regime.name}</div>
+            <p className="regime-plain">{REGIME_PLAIN[r.regime.key]}</p>
+            <div className="score">
+              <div className="score-bar">
+                <span className="sb-pass" style={{ flex: r.passCount }} />
+                <span className="sb-watch" style={{ flex: r.checks.length - r.passCount - r.failCount }} />
+                <span className="sb-fail" style={{ flex: r.failCount }} />
+              </div>
+              <div className="score-legend">
+                <span><i className="sb-pass" />{r.passCount} good</span>
+                <span><i className="sb-watch" />{r.checks.length - r.passCount - r.failCount} watch</span>
+                <span><i className="sb-fail" />{r.failCount} warning</span>
+              </div>
+            </div>
+            <p className="regime-blurb">{r.regime.blurb}</p>
+            <ul className="mini-checks">
+              {r.checks.slice(0, 4).map((c) => (
+                <li key={c.label} className={c.status}>
+                  <span className="ic">{c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : '!'}</span>
+                  {c.label}
+                </li>
+              ))}
+            </ul>
+            <a className="link-arrow" href="#signals">See all 7 signals →</a>
+          </aside>
+        </div>
+
+        {/* METRIC STRIP */}
+        <div className="wrap metrics">
+          {METRICS.map((m) => {
+            const ser = liveData?.series?.[m.key];
+            const chg = change4w(ser);
+            const good = chg == null || Math.abs(chg) < 1e-9 ? null : (chg < 0) === m.goodDown;
+            return (
+              <div className="metric panel" key={m.key}>
+                <div className="metric-top">
+                  <span className="metric-label">{m.label}</span>
+                  {chg != null && (
+                    <span className={`delta ${good == null ? '' : good ? 'pos' : 'neg'}`}>
+                      {chg > 0 ? '+' : chg < 0 ? '−' : ''}{m.bp ? `${Math.abs(chg * 100).toFixed(0)} bp` : Math.abs(chg).toFixed(1)}
+                    </span>
+                  )}
+                </div>
+                <div className="metric-val">{m.fmt(s[m.key])}</div>
+                <Sparkline data={ser ? ser.slice(-63) : null} color={C_PRICE} format={m.fmt} />
+                <div className="metric-cap">{m.cap}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <main className="wrap">
+        {/* WHAT-IF */}
+        <section id="whatif" className="section">
+          <SectionHead eyebrow="Scenario planner" title="What happens to PDI if rates or spreads move?" text="Drag the sliders or pick a ready-made scenario. The estimate starts from today's real readings." />
+          <WhatIf s={s} d={d} onChange={(w) => setS((p) => ({ ...p, whatif: w }))} />
+        </section>
+
+        {/* SIGNALS */}
+        <section id="signals" className="section">
+          <SectionHead eyebrow="Signals" title="Seven signs that a turn is building" text="✓ good sign · ! worth watching · ✗ warning sign. The regime label above comes from these." />
+          <div className="two-col">
+            <div className="panel pad">
+              <div className={`regime-head ${r.regime.key}`}>
+                <div className="regime-name">{r.regime.name}</div>
+                <p>{r.regime.blurb}</p>
+              </div>
+            <ul className="checks">
+              {r.checks.map((c) => (
+                <li key={c.label} className={c.status}>
+                  <span className="ic">{c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : c.status === 'warn' ? '!' : '·'}</span>
+                  <div>
+                    <div className="c-label">{c.label}</div>
+                    <div className="c-detail">{c.detail}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            </div>
+            <div className="panel pad">
+              <h3 className="panel-title">Valuation &amp; yield</h3>
+              <p className="intro">Is PDI cheap or expensive, and how much does it pay?</p>
+            <div className="stats">
+              <Stat label="Premium / discount" value={pct(d.premium)} sub={d.discountSignal.label} tone={d.discountSignal.tone} explain="Negative = shares sell for less than the holdings are worth (a sale)." />
+              <Stat label="Discount z-score" value={signed(d.z)} sub={d.zSignal.label} tone={d.zSignal.tone} explain="How unusual today's discount is. Below −1 = cheaper than normal." />
+              <Stat label="Dist. yield on price" value={pct(d.distYieldPrice)} sub={`$${d.annualDist.toFixed(3)} / yr`} explain="What you'd earn per year buying at today's price." />
+              <Stat label="Dist. yield on NAV" value={pct(d.distYieldNav)} sub="What the portfolio must earn" explain="If PDI can't earn this, the payout may get cut." />
+              <Stat label="2s10s curve" value={`${signed(d.curveBps, 0)} bp`} sub={d.curveShape} explain="10Y minus 2Y. Upward slope is normal and healthy." />
+              <Stat label="Levered carry" value={`${signed(d.carrySpread)} pts`} sub={`HY yield − est. funding ${d.fundingCost.toFixed(2)}%`} tone={d.carrySpread > 2.5 ? 'good' : d.carrySpread > 1 ? 'neutral' : 'bad'} explain="Profit on borrowed money: what PDI earns minus what it pays to borrow." />
+            </div>
+            </div>
+          </div>
+        </section>
+
+        {/* MECHANICS */}
+        <section id="mechanics" className="section">
+          <SectionHead eyebrow="How it works" title="How the pieces fit together today" text="Why each number matters for PDI, written with today's values. The shaded box in each card is the bottom line." />
+          <div className="three-col">
+            <div className="panel pad">
+            <div className="mech">
+              <h3><span className="num-tag">1</span> 2-Year Treasury → PDI leverage &amp; financing</h3>
+              <p>
+                The 2Y yield is the market's best guess of the Fed's path over the next two years, and PDI's reverse-repo
+                borrowing reprices off short rates. At a 2Y of <b>{s.y2.toFixed(2)}%</b> plus an assumed{' '}
+                <b>{s.repoSpread.toFixed(2)}%</b> funding spread, borrowed money costs roughly <b>{d.fundingCost.toFixed(2)}%</b>{' '}
+                against an HY yield of <b>{s.hyYield.toFixed(2)}%</b>, a carry of <b>{d.carrySpread.toFixed(2)} pts</b> on the{' '}
+                ~{s.leverage}% of assets that are borrowed.
+              </p>
+              <p className={`callout ${r.panicRateDrop ? 'bad' : s.trends.y2 === 'down' ? 'good' : s.trends.y2 === 'up' ? 'bad' : 'neutral'}`}>
+                {r.panicRateDrop
+                  ? 'Read: PANIC DROP. The 2Y is falling while stress rises (VIX ≥ 28, or stocks falling with spreads widening). Cheaper funding is swamped by credit losses — this is a flight to safety, not relief.'
+                  : s.trends.y2 === 'down'
+                  ? `Read: HEALTHY PULLBACK. The 2Y is easing with ${s.fed === 'easing' ? 'easing' : s.fed === 'pause' ? 'paused' : 'tightening'} Fed expectations and VIX at ${s.vix}. Lower funding costs widen PDI's carry without a credit scare.`
+                  : s.trends.y2 === 'up'
+                  ? 'Read: FUNDING PRESSURE. A rising 2Y lifts borrowing costs, squeezes net investment income, and can pressure coverage and NAV.'
+                  : 'Read: FRONT END ANCHORED. Funding costs are stable; spreads and NAV are doing the driving.'}
+              </p>
+              <p className="muted">
+                Curve: 2s10s at {signed(d.curveBps, 0)} bp ({d.curveShape.toLowerCase()}). A curve steepening because the
+                2Y falls (bull steepener) is usually friendlier to leveraged credit than one steepening because the 10Y rises
+                (bear steepener).
+              </p>
+            </div>
+
+            </div>
+            <div className="panel pad">
+            <div className="mech">
+              <h3><span className="num-tag">2</span> HY OAS vs. effective yield vs. equities</h3>
+              <p>
+                The HY effective yield (<b>{s.hyYield.toFixed(2)}%</b>) is two things added together: a Treasury
+                component (~<b>{d.hyTsyComponent.toFixed(2)}%</b>, roughly the yield on Treasuries matching the index's
+                cash flows) and the <b>OAS</b> (<b>{s.oas.toFixed(2)}%</b>), the extra compensation for default and liquidity
+                risk measured over the Treasury <i>spot curve</i>, with bond call options stripped out.
+              </p>
+              <div className="decomp">
+                <div className="decomp-bar">
+                  <div className="seg-tsy" style={{ width: `${tsyShare}%` }}>Treasury {d.hyTsyComponent.toFixed(2)}%</div>
+                  <div className="seg-oas" style={{ width: `${100 - tsyShare}%` }}>OAS {s.oas.toFixed(2)}%</div>
+                </div>
+              </div>
+              <p>
+                That split matters: total yield can fall because Treasuries rallied while OAS <i>widened</i> (a risk-off
+                signal hiding inside a lower yield), or because OAS compressed (genuine credit relief).
+                {s.trends.hyYield === 'down' && s.trends.oas === 'up' && ' That is the pattern right now: the yield drop is coming from Treasuries, not credit healing.'}
+                {s.trends.hyYield === 'down' && s.trends.oas === 'down' && ' Right now both are falling, so credit is genuinely healing.'}
+              </p>
+              <p className={`callout ${r.oasRolling ? 'good' : s.trends.oas === 'up' ? 'bad' : 'neutral'}`}>
+                {r.oasRolling
+                  ? `Read: OAS has narrowed for ${s.oasWeeks} weeks with lower highs. Historically credit often turns first, while equities are still choppy${s.trends.equities !== 'up' ? ' (as they are now)' : ''}, which is why CEF prices can stabilize ahead of a broad equity recovery.`
+                  : s.trends.oas === 'up'
+                  ? 'Read: Spreads are still widening. Until OAS stops making higher highs, CEF price stabilization is fragile even if equities bounce.'
+                  : `Read: No confirmed credit turn. Look for OAS to hold below a prior peak for 2–4+ weeks${s.oasLowerHighs ? '' : ' and make lower highs'}.`}
+              </p>
+              <p className="muted">
+                Level context: OAS {s.oas < 3 ? 'below 3% is historically tight, so upside comes mostly from carry, not compression' : s.oas < 4.5 ? 'between 3% and 4.5% is near long-run normal' : s.oas < 6.5 ? 'between 4.5% and 6.5% prices in meaningful stress, which leaves room to compress' : 'above 6.5% has historically coincided with recession-type stress'}.
+              </p>
+            </div>
+
+            </div>
+            <div className="panel pad">
+            <div className="mech">
+              <h3><span className="num-tag">3</span> Discount to NAV &amp; the monthly payout cushion</h3>
+              <p>
+                At a <b>{pct(d.premium)}</b> {d.premium < 0 ? 'discount' : 'premium'}, each $1.00 of PDI's portfolio costs{' '}
+                <b>${(s.price / s.nav).toFixed(3)}</b>. The distribution is paid on shares, so buying below NAV lifts your yield from{' '}
+                {pct(d.distYieldNav)} (on NAV) to <b>{pct(d.distYieldPrice)}</b> (on price).
+              </p>
+              <p>
+                Torque: with ~{s.leverage}% leverage, a 1% move in the underlying portfolio moves NAV by about{' '}
+                <b>{d.equityMultiplier.toFixed(2)}%</b>. If spreads tighten <i>and</i> the discount narrows, both effects stack
+                on the price; in a sell-off they stack the other way.
+              </p>
+              <p className={`callout ${s.coverage >= 100 ? 'good' : s.coverage >= 90 ? 'neutral' : 'bad'}`}>
+                Coverage at {s.coverage}%: {s.coverage >= 100
+                  ? 'income is paying the distribution.'
+                  : `the payout is running ahead of income. Shortfalls get covered by undistributed income (UNII), gains, or return of capital (ROC). Destructive ROC erodes NAV over time, and sustained shortfalls raise the odds of a cut, which typically widens the discount.`}
+              </p>
+              {r.taxLossSeason && (
+                <p className="callout neutral">
+                  Seasonal note: November–December tax-loss selling often pushes CEF discounts wider for reasons unrelated
+                  to fundamentals. That pressure tends to ease in January.
+                </p>
+              )}
+            </div>
+            </div>
+          </div>
+        </section>
+
+        {/* DATA */}
+        <section id="data" className="section">
+          <SectionHead eyebrow="Data" title="Live feed and quick updates" text="Market numbers arrive automatically every weekday. You can also type in news as it happens." />
+          <div className="panel pad">
         {liveStatus === 'loading' && <p className="note">Loading data feed…</p>}
         {liveStatus === 'missing' && (
           <p className="note">No data feed found. Once deployed to GitHub, the scheduled workflow pulls fresh data each weekday and this panel fills in automatically. Manual inputs still work.</p>
@@ -324,10 +573,10 @@ export default function App() {
             )}
           </>
         )}
-      </Card>
-
-      {/* QUICK UPDATE */}
-      <Card kicker="Quick update" title="Paste a plain-English market update" className="quick" intro="Optional. Type a change you read in the news, and the matching inputs below will update.">
+          </div>
+          <div className="panel pad quick">
+            <h3 className="panel-title">Quick update</h3>
+            <p className="intro">Optional. Type a change you read in the news and the matching inputs update, for example "HY OAS jumped 20 bps, 2Y is 4.60".</p>
         <div className="quick-row">
           <textarea
             value={quick}
@@ -359,13 +608,13 @@ export default function App() {
             <code>fed easing / pause / hiking</code>.
           </p>
         </details>
-      </Card>
+          </div>
+        </section>
 
-      <WhatIf s={s} d={d} onChange={(w) => setS((p) => ({ ...p, whatif: w }))} />
-
-      <div className="grid-main">
-        {/* LEFT: INPUTS */}
-        <div className="col">
+        {/* INPUTS */}
+        <section id="inputs" className="section">
+          <SectionHead eyebrow="Inputs" title="Fine-tune the numbers" text="Most of these fill in automatically (marked live). Distribution, coverage and leverage come from PIMCO's monthly reports." />
+          <div className="inputs-grid">
           <Card kicker="Inputs" title="PDI fund" intro="Facts about the fund itself. Price and NAV fill in automatically; the rest you can update from PIMCO's monthly reports.">
             <NumInput label="Market price" hint="What one share costs on the stock market today." live={lv('price')} unit="$" value={s.price} onChange={set('price')} min={5} max={30} step={0.01} />
             <NumInput label="NAV" hint="Net asset value: what PDI's holdings are actually worth, per share." live={lv('nav')} unit="$" value={s.nav} onChange={set('nav')} min={5} max={30} step={0.01} />
@@ -413,124 +662,13 @@ export default function App() {
             <TrendPicker metric="nav" label="PDI NAV" value={s.trends.nav} onChange={setTrend('nav')} />
             <TrendPicker metric="equities" label="Equities (S&P 500)" value={s.trends.equities} onChange={setTrend('equities')} />
           </Card>
-        </div>
+          </div>
+        </section>
 
-        {/* RIGHT: OUTPUTS */}
-        <div className="col">
-          <Card kicker="Readout" title="Valuation & yield" intro="Is PDI cheap or expensive, and how much does it pay? These are calculated from the inputs.">
-            <div className="stats">
-              <Stat label="Premium / discount" value={pct(d.premium)} sub={d.discountSignal.label} tone={d.discountSignal.tone} explain="Negative = shares sell for less than the holdings are worth (a sale)." />
-              <Stat label="Discount z-score" value={signed(d.z)} sub={d.zSignal.label} tone={d.zSignal.tone} explain="How unusual today's discount is. Below −1 = cheaper than normal." />
-              <Stat label="Dist. yield on price" value={pct(d.distYieldPrice)} sub={`$${d.annualDist.toFixed(3)} / yr`} explain="What you'd earn per year buying at today's price." />
-              <Stat label="Dist. yield on NAV" value={pct(d.distYieldNav)} sub="What the portfolio must earn" explain="If PDI can't earn this, the payout may get cut." />
-              <Stat label="2s10s curve" value={`${signed(d.curveBps, 0)} bp`} sub={d.curveShape} explain="10Y minus 2Y. Upward slope is normal and healthy." />
-              <Stat label="Levered carry" value={`${signed(d.carrySpread)} pts`} sub={`HY yield − est. funding ${d.fundingCost.toFixed(2)}%`} tone={d.carrySpread > 2.5 ? 'good' : d.carrySpread > 1 ? 'neutral' : 'bad'} explain="Profit on borrowed money: what PDI earns minus what it pays to borrow." />
-            </div>
-          </Card>
-
-          <Card kicker="Regime" title="Regime classification" className={`regime ${r.regime.key}`} intro="The overall picture. ✓ = good sign, ! = watch, ✗ = warning sign.">
-            <div className={`regime-head ${r.regime.key}`}>
-              <div className="regime-name">{r.regime.name}</div>
-              <p>{r.regime.blurb}</p>
-            </div>
-            <ul className="checks">
-              {r.checks.map((c) => (
-                <li key={c.label} className={c.status}>
-                  <span className="ic">{c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : c.status === 'warn' ? '!' : '·'}</span>
-                  <div>
-                    <div className="c-label">{c.label}</div>
-                    <div className="c-detail">{c.detail}</div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
-
-          <Card kicker="Mechanics" title="How the pieces interact right now" intro="Why the numbers above matter for PDI, explained with today's values. The shaded box in each part is the bottom line.">
-            <div className="mech">
-              <h3><span className="num-tag">1</span> 2-Year Treasury → PDI leverage &amp; financing</h3>
-              <p>
-                The 2Y yield is the market's best guess of the Fed's path over the next two years, and PDI's reverse-repo
-                borrowing reprices off short rates. At a 2Y of <b>{s.y2.toFixed(2)}%</b> plus an assumed{' '}
-                <b>{s.repoSpread.toFixed(2)}%</b> funding spread, borrowed money costs roughly <b>{d.fundingCost.toFixed(2)}%</b>{' '}
-                against an HY yield of <b>{s.hyYield.toFixed(2)}%</b>, a carry of <b>{d.carrySpread.toFixed(2)} pts</b> on the{' '}
-                ~{s.leverage}% of assets that are borrowed.
-              </p>
-              <p className={`callout ${r.panicRateDrop ? 'bad' : s.trends.y2 === 'down' ? 'good' : s.trends.y2 === 'up' ? 'bad' : 'neutral'}`}>
-                {r.panicRateDrop
-                  ? 'Read: PANIC DROP. The 2Y is falling while stress rises (VIX ≥ 28, or stocks falling with spreads widening). Cheaper funding is swamped by credit losses — this is a flight to safety, not relief.'
-                  : s.trends.y2 === 'down'
-                  ? `Read: HEALTHY PULLBACK. The 2Y is easing with ${s.fed === 'easing' ? 'easing' : s.fed === 'pause' ? 'paused' : 'tightening'} Fed expectations and VIX at ${s.vix}. Lower funding costs widen PDI's carry without a credit scare.`
-                  : s.trends.y2 === 'up'
-                  ? 'Read: FUNDING PRESSURE. A rising 2Y lifts borrowing costs, squeezes net investment income, and can pressure coverage and NAV.'
-                  : 'Read: FRONT END ANCHORED. Funding costs are stable; spreads and NAV are doing the driving.'}
-              </p>
-              <p className="muted">
-                Curve: 2s10s at {signed(d.curveBps, 0)} bp ({d.curveShape.toLowerCase()}). A curve steepening because the
-                2Y falls (bull steepener) is usually friendlier to leveraged credit than one steepening because the 10Y rises
-                (bear steepener).
-              </p>
-            </div>
-
-            <div className="mech">
-              <h3><span className="num-tag">2</span> HY OAS vs. effective yield vs. equities</h3>
-              <p>
-                The HY effective yield (<b>{s.hyYield.toFixed(2)}%</b>) is two things added together: a Treasury
-                component (~<b>{d.hyTsyComponent.toFixed(2)}%</b>, roughly the yield on Treasuries matching the index's
-                cash flows) and the <b>OAS</b> (<b>{s.oas.toFixed(2)}%</b>), the extra compensation for default and liquidity
-                risk measured over the Treasury <i>spot curve</i>, with bond call options stripped out.
-              </p>
-              <div className="decomp">
-                <div className="decomp-bar">
-                  <div className="seg-tsy" style={{ width: `${tsyShare}%` }}>Treasury {d.hyTsyComponent.toFixed(2)}%</div>
-                  <div className="seg-oas" style={{ width: `${100 - tsyShare}%` }}>OAS {s.oas.toFixed(2)}%</div>
-                </div>
-              </div>
-              <p>
-                That split matters: total yield can fall because Treasuries rallied while OAS <i>widened</i> (a risk-off
-                signal hiding inside a lower yield), or because OAS compressed (genuine credit relief).
-                {s.trends.hyYield === 'down' && s.trends.oas === 'up' && ' That is the pattern right now: the yield drop is coming from Treasuries, not credit healing.'}
-                {s.trends.hyYield === 'down' && s.trends.oas === 'down' && ' Right now both are falling, so credit is genuinely healing.'}
-              </p>
-              <p className={`callout ${r.oasRolling ? 'good' : s.trends.oas === 'up' ? 'bad' : 'neutral'}`}>
-                {r.oasRolling
-                  ? `Read: OAS has narrowed for ${s.oasWeeks} weeks with lower highs. Historically credit often turns first, while equities are still choppy${s.trends.equities !== 'up' ? ' (as they are now)' : ''}, which is why CEF prices can stabilize ahead of a broad equity recovery.`
-                  : s.trends.oas === 'up'
-                  ? 'Read: Spreads are still widening. Until OAS stops making higher highs, CEF price stabilization is fragile even if equities bounce.'
-                  : `Read: No confirmed credit turn. Look for OAS to hold below a prior peak for 2–4+ weeks${s.oasLowerHighs ? '' : ' and make lower highs'}.`}
-              </p>
-              <p className="muted">
-                Level context: OAS {s.oas < 3 ? 'below 3% is historically tight, so upside comes mostly from carry, not compression' : s.oas < 4.5 ? 'between 3% and 4.5% is near long-run normal' : s.oas < 6.5 ? 'between 4.5% and 6.5% prices in meaningful stress, which leaves room to compress' : 'above 6.5% has historically coincided with recession-type stress'}.
-              </p>
-            </div>
-
-            <div className="mech">
-              <h3><span className="num-tag">3</span> Discount to NAV &amp; the monthly payout cushion</h3>
-              <p>
-                At a <b>{pct(d.premium)}</b> {d.premium < 0 ? 'discount' : 'premium'}, each $1.00 of PDI's portfolio costs{' '}
-                <b>${(s.price / s.nav).toFixed(3)}</b>. The distribution is paid on shares, so buying below NAV lifts your yield from{' '}
-                {pct(d.distYieldNav)} (on NAV) to <b>{pct(d.distYieldPrice)}</b> (on price).
-              </p>
-              <p>
-                Torque: with ~{s.leverage}% leverage, a 1% move in the underlying portfolio moves NAV by about{' '}
-                <b>{d.equityMultiplier.toFixed(2)}%</b>. If spreads tighten <i>and</i> the discount narrows, both effects stack
-                on the price; in a sell-off they stack the other way.
-              </p>
-              <p className={`callout ${s.coverage >= 100 ? 'good' : s.coverage >= 90 ? 'neutral' : 'bad'}`}>
-                Coverage at {s.coverage}%: {s.coverage >= 100
-                  ? 'income is paying the distribution.'
-                  : `the payout is running ahead of income. Shortfalls get covered by undistributed income (UNII), gains, or return of capital (ROC). Destructive ROC erodes NAV over time, and sustained shortfalls raise the odds of a cut, which typically widens the discount.`}
-              </p>
-              {r.taxLossSeason && (
-                <p className="callout neutral">
-                  Seasonal note: November–December tax-loss selling often pushes CEF discounts wider for reasons unrelated
-                  to fundamentals. That pressure tends to ease in January.
-                </p>
-              )}
-            </div>
-          </Card>
-
-          <Card kicker="Tracking" title="Snapshot history" intro="A diary of readings. One row is saved automatically each day new data arrives; you can also save your own.">
+        {/* HISTORY */}
+        <section id="history" className="section">
+          <SectionHead eyebrow="Tracking" title="Your snapshot diary" text="One row is saved automatically each day new data arrives. You can also save your own." />
+          <div className="panel pad">
             <div className="hist-actions">
               <button className="primary" onClick={snapshot}>Save snapshot</button>
               <button onClick={exportHistory}>Export JSON</button>
@@ -580,9 +718,18 @@ export default function App() {
                 </table>
               </div>
             )}
-          </Card>
-        </div>
-      </div>
+          </div>
+        </section>
+
+        {/* LEARN */}
+        <section id="learn" className="section">
+          <SectionHead eyebrow="Learn" title="Key terms in plain English" />
+          <div className="glossary-grid">
+            {GLOSSARY.map(([t, g]) => (
+              <div className="panel term" key={t}><dt>{t}</dt><dd>{g}</dd></div>
+            ))}
+          </div>
+        </section>
 
       <footer className="disclaimer">
         <b>Disclaimer.</b> This is a tracking and educational framework, not financial, investment or tax advice, and not a
@@ -591,8 +738,38 @@ export default function App() {
         current fund documents and consult a licensed advisor before making investment decisions. The starting values are
         illustrative examples, not live data.
       </footer>
+      </main>
     </div>
   );
+}
+
+function SectionHead({ eyebrow, title, text }) {
+  return (
+    <div className="section-head">
+      <div className="eyebrow">{eyebrow}</div>
+      <h2>{title}</h2>
+      {text && <p>{text}</p>}
+    </div>
+  );
+}
+
+const C_PRICE = '#257de0';
+const C_NAV = '#f47230';
+const NAV = [['overview', 'Overview'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const METRICS = [
+  { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'y2', label: '2-Year Treasury', cap: 'Sets PDI’s borrowing cost', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'y10', label: '10-Year Treasury', cap: 'Long-term rate', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'vix', label: 'VIX', cap: 'Fear gauge · under 20 is calm', goodDown: true, bp: false, fmt: (v) => v.toFixed(1) },
+];
+
+function change4w(ser) {
+  if (!ser || ser.length < 2) return null;
+  const last = ser[ser.length - 1];
+  const cutoff = new Date(last[0] + 'T00:00:00Z').getTime() - 28 * 864e5;
+  for (let i = ser.length - 1; i >= 0; i--) if (new Date(ser[i][0] + 'T00:00:00Z').getTime() <= cutoff) return last[1] - ser[i][1];
+  return null;
 }
 
 const REGIME_PLAIN = {
