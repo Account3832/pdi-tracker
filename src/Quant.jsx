@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Gloss } from './Jargon.jsx';
 import { quantModel, FACTORS, STYLES } from './quant.js';
 import { LineChart, useWidth } from './Charts.jsx';
 
@@ -56,7 +57,7 @@ function Bar({ v }) {
   );
 }
 
-export default function Quant({ data, style, onStyle }) {
+function QuantInner({ data, style, onStyle }) {
   const models = useMemo(() => (data ? { value: quantModel(data, { style: 'value' }), trend: quantModel(data, { style: 'trend' }) } : null), [data]);
   const st = style === 'trend' ? 'trend' : 'value';
   const q = models?.[st];
@@ -175,4 +176,8 @@ export default function Quant({ data, style, onStyle }) {
       </p>
     </div>
   );
+}
+
+export default function Quant(props) {
+  return <Gloss>{QuantInner(props)}</Gloss>;
 }

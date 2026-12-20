@@ -80,10 +80,10 @@ export function derive(s) {
   else discountSignal = { label: 'Extreme discount', tone: 'good' };
 
   let zSignal;
-  if (z <= -2) zSignal = { label: 'Very cheap vs history (z ≤ −2)', tone: 'good' };
-  else if (z <= -1) zSignal = { label: 'Cheap vs history (z ≤ −1)', tone: 'good' };
+  if (z <= -2) zSignal = { label: 'Very cheap vs its history', tone: 'good' };
+  else if (z <= -1) zSignal = { label: 'Cheap vs its history', tone: 'good' };
   else if (z < 1) zSignal = { label: 'Near historical norm', tone: 'neutral' };
-  else zSignal = { label: 'Expensive vs history (z ≥ 1)', tone: 'bad' };
+  else zSignal = { label: 'Expensive vs its history', tone: 'bad' };
 
   let curveShape;
   if (curveBps < -10) curveShape = 'Inverted';
@@ -272,81 +272,81 @@ export function classify(s, d, now = new Date()) {
   const checks = [];
 
   checks.push({
-    label: 'HY OAS rolling over (narrowing 3+ wks, lower highs)',
+    label: 'Junk-bond spreads turning down (narrowing for 3+ weeks)',
     status: oasRolling ? 'pass' : t.oas === 'up' ? 'fail' : 'warn',
     detail: oasRolling
-      ? `Narrowing for ${s.oasWeeks} weeks with lower highs — the classic early-turn credit signature.`
+      ? `Narrowing for ${s.oasWeeks} weeks with each bounce lower than the last: the classic early sign that credit markets are turning.`
       : t.oas === 'up'
-      ? 'Spreads are widening — credit is still repricing risk higher.'
+      ? 'Spreads are widening — lenders are still demanding more interest from risky borrowers.'
       : oasEarlyRoll
-      ? `Narrowing, but only ${s.oasWeeks} wk${s.oasWeeks === 1 ? '' : 's'}${s.oasLowerHighs ? '' : ' and no confirmed lower highs'} — could be noise.`
+      ? `Narrowing, but only ${s.oasWeeks} week${s.oasWeeks === 1 ? '' : 's'}${s.oasLowerHighs ? '' : ' and bounces are not yet getting lower'}: could still be noise.`
       : 'Spreads are choppy; no confirmed directional turn yet.',
   });
 
   checks.push({
-    label: '2Y stabilizing / falling without panic',
+    label: 'Short-term interest rates steady or easing, without panic',
     status: panicRateDrop ? 'fail' : t.y2 === 'up' ? 'fail' : healthyRateDrop ? 'pass' : 'warn',
     detail: panicRateDrop
-      ? 'Yields are falling alongside stress (high VIX or wider spreads with weak stocks) — a flight-to-safety drop, not relief.'
+      ? 'Rates are falling because investors are fleeing to safety (high fear, wider spreads, weak stocks), not because things are getting better.'
       : t.y2 === 'up'
-      ? 'Rising front-end yields lift PDI’s funding cost and pressure leveraged NAVs.'
+      ? 'Short-term rates are rising, which makes PDI’s borrowing more expensive and weighs on its NAV.'
       : s.fed === 'tightening'
-      ? 'Front end calm, but tightening expectations cap relief on funding costs.'
-      : 'Front-end easing/stability with contained volatility — lowers leverage cost.',
+      ? 'Short-term rates are calm, but markets expect the Fed to stay tight, so borrowing costs won’t ease much.'
+      : 'Short-term rates are steady or easing and markets are calm, which keeps PDI’s borrowing costs down.',
   });
 
   const deep = d.premium <= -6 || d.z <= -1;
   checks.push({
-    label: 'Discount narrowing off extremes',
+    label: 'PDI’s discount shrinking from a deep level',
     status: deep && t.discount === 'down' ? 'pass' : deep && t.discount === 'up' ? 'warn' : t.discount === 'up' ? 'fail' : deep ? 'warn' : d.premium > 5 ? 'fail' : 'warn',
     detail: deep && t.discount === 'down'
-      ? `Discount ${d.premium.toFixed(1)}% (z ${d.z.toFixed(2)}) is deep and starting to close — buyers are stepping in.`
+      ? `Discount ${d.premium.toFixed(1)}% is deep and starting to shrink: buyers are stepping in.`
       : deep && t.discount === 'up'
-      ? `Discount is deep (${d.premium.toFixed(1)}%) but still widening — value without a catalyst yet.`
+      ? `Discount is deep (${d.premium.toFixed(1)}%) but still widening: cheap, but nothing has turned it yet.`
       : deep
-      ? `Discount is deep (${d.premium.toFixed(1)}%) and flat — cushion exists, needs a turn.`
+      ? `Discount is deep (${d.premium.toFixed(1)}%) and flat: there is a cushion, but it still needs a turn.`
       : d.premium > 5
-      ? `Trading at a ${d.premium.toFixed(1)}% premium — limited room for discount-driven upside.`
-      : `Discount ${d.premium.toFixed(1)}% is not yet stretched vs history (z ${d.z.toFixed(2)}).`,
+      ? `Trading at a ${d.premium.toFixed(1)}% premium: shares already cost more than the holdings are worth, so little room for extra gains from that.`
+      : `Discount ${d.premium.toFixed(1)}% is not unusually deep compared with PDI’s history.`,
   });
 
   checks.push({
-    label: 'NAV stabilizing',
+    label: 'Value of PDI’s holdings (NAV) holding steady',
     status: t.nav === 'down' ? 'fail' : t.nav === 'up' ? 'pass' : 'warn',
     detail: t.nav === 'down'
-      ? 'NAV is still falling — underlying holdings are under pressure.'
+      ? 'NAV is still falling: the bonds and loans PDI owns are losing value.'
       : t.nav === 'up'
-      ? 'NAV is recovering — the portfolio itself is healing, not just sentiment.'
-      : 'NAV is flat — the bleed has slowed but not reversed.',
+      ? 'NAV is recovering: the holdings themselves are gaining value, not just the share price.'
+      : 'NAV is flat: the losses have slowed but not reversed.',
   });
 
   checks.push({
-    label: 'Volatility contained (VIX)',
+    label: 'Stock-market fear in check (VIX)',
     status: s.vix < 20 ? 'pass' : s.vix < 28 ? 'warn' : 'fail',
     detail: s.vix < 20
-      ? `VIX ${s.vix} — calm backdrop supports risk assets.`
+      ? `VIX ${(+s.vix).toFixed(1)}: markets are calm, which helps riskier investments like PDI.`
       : s.vix < 28
-      ? `VIX ${s.vix} — elevated; equities may stay choppy while credit tries to stabilize.`
-      : `VIX ${s.vix} — stress regime; correlations tend to go to one.`,
+      ? `VIX ${(+s.vix).toFixed(1)}: somewhat nervous; stocks may stay choppy while credit tries to settle.`
+      : `VIX ${(+s.vix).toFixed(1)}: markets are stressed, and in stress almost everything falls together.`,
   });
 
   checks.push({
-    label: 'Distribution coverage ≥ 100%',
+    label: 'Payout fully earned (coverage 100% or more)',
     status: s.coverage >= 100 ? 'pass' : s.coverage >= 90 ? 'warn' : 'fail',
     detail: s.coverage >= 100
-      ? `Coverage ${s.coverage}% — payout funded by income.`
+      ? `Coverage ${s.coverage}%: the payout is fully earned from income.`
       : s.coverage >= 90
-      ? `Coverage ${s.coverage}% — modest shortfall; watch UNII and ROC in Section 19a notices.`
-      : `Coverage ${s.coverage}% — meaningful shortfall raises cut / ROC risk.`,
+      ? `Coverage ${s.coverage}%: the fund earns a bit less than it pays out; watch PIMCO’s monthly income reports.`
+      : `Coverage ${s.coverage}%: the fund earns well below what it pays out, which raises the risk of a payout cut.`,
   });
 
   checks.push({
-    label: 'Seasonality',
+    label: 'Time-of-year effects',
     status: taxLossSeason ? 'warn' : month === 0 ? 'pass' : 'neutral',
     detail: taxLossSeason
-      ? 'Nov–Dec tax-loss selling can push discounts wider regardless of fundamentals.'
+      ? 'In November and December, investors sell losing funds to cut their taxes, which can push the discount wider for reasons unrelated to the fund.'
       : month === 0
-      ? 'January often sees tax-loss pressure lift as reinvestment returns.'
+      ? 'In January that year-end selling usually fades as investors buy back in.'
       : 'No strong calendar effect right now.',
   });
 
@@ -359,19 +359,19 @@ export function classify(s, d, now = new Date()) {
     regime = {
       key: 'bear',
       name: 'Bearish / Stress Widening',
-      blurb: 'Credit or rate pressure is still building while NAV is exposed. Leverage amplifies the downside here; a deep discount alone is not a floor.',
+      blurb: 'Credit markets or interest rates are still moving against PDI and the value of its holdings is exposed. Borrowed money magnifies losses, and a cheap price alone does not mean the bottom is in.',
     };
   } else if (constructive) {
     regime = {
       key: 'bull',
       name: 'Constructive Turnaround Watch',
-      blurb: 'Spreads are rolling over on a multi-week basis, the front end is calm, and the discount is no longer widening. Conditions resemble past credit-led turns — still not a guaranteed bottom.',
+      blurb: 'Junk-bond spreads have been narrowing for weeks, short-term rates are calm and PDI’s discount has stopped widening. This looks like past recoveries, but it is still not a guaranteed bottom.',
     };
   } else {
     regime = {
       key: 'mixed',
       name: 'Mixed / Choppy Bottoming',
-      blurb: 'Some pieces are improving (rates or valuation) but the credit trend is unconfirmed or too young. This is where false starts happen.',
+      blurb: 'Some things are improving (rates or price) but the credit trend hasn’t clearly turned yet. False starts often happen at this stage.',
     };
   }
 

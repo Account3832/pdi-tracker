@@ -647,3 +647,16 @@ button.x:hover { color: var(--bad); }
 .ai-key p { margin: 6px 0 0; }
 .ai-bar-why { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.35; margin-top: 1px; }
 .ai-key-bands b { white-space: nowrap; }
+
+/* ---------- Jargon buster ---------- */
+.gl-term { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; border-radius: 3px; }
+.gl-term:hover, .gl-term:focus-visible { background: var(--accent-bg); outline: none; }
+.gl-tip { position: fixed; z-index: 1000; background: var(--ink); color: #fff; border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow-lg); font-size: 13.5px; line-height: 1.45; }
+.gl-tip b { display: block; margin-bottom: 3px; }
+.gl-tip p { margin: 0; color: #dfe6ef; }
+.plain-box { display: flex; gap: 10px; background: var(--accent-bg); border-radius: 12px; padding: 12px 14px; margin-top: 12px; font-size: 14px; color: var(--ink); max-width: 880px; }
+.plain-box > span { flex: none; font-weight: 700; color: var(--accent-ink); }
+.plain-box p { margin: 0; }
+.gl-hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.gl-hint .gl-term { cursor: default; }
+@media (max-width: 600px) { .plain-box { flex-direction: column; gap: 4px; } }

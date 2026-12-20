@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Gloss } from './Jargon.jsx';
 import { outlook, OUTLOOK_DEFAULTS } from './engine.js';
 import { useWidth } from './Charts.jsx';
 
@@ -82,7 +83,7 @@ function FanChart({ history, fan, price, horizons }) {
   );
 }
 
-export default function Outlook({ s, d, data, opts, onOpts }) {
+function OutlookInner({ s, d, data, opts, onOpts }) {
   const o = { ...OUTLOOK_DEFAULTS, ...(opts || {}) };
   const r = useMemo(() => outlook(s, d, data, o), [s, d, data, opts]);
   const set = (patch) => onOpts({ ...o, ...patch });
@@ -160,4 +161,8 @@ export default function Outlook({ s, d, data, opts, onOpts }) {
       </p>
     </div>
   );
+}
+
+export default function Outlook(props) {
+  return <Gloss>{OutlookInner(props)}</Gloss>;
 }

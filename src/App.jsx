@@ -7,6 +7,7 @@ import Turnaround from './Turnaround.jsx';
 import Holdings from './Holdings.jsx';
 import Quant from './Quant.jsx';
 import Intelligence from './Intelligence.jsx';
+import { Gloss, GlossTip, TERMS } from './Jargon.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -120,7 +121,7 @@ function Card({ title, kicker, children, className, intro }) {
 // ---------------------------------------------------------------------------
 // App
 // ---------------------------------------------------------------------------
-export default function App() {
+function AppInner() {
   const [s, setS] = useState(() => load(STATE_KEY, DEFAULT_STATE));
   const [history, setHistory] = useState(() => load(HISTORY_KEY, []));
   const [quick, setQuick] = useState('');
@@ -345,6 +346,7 @@ export default function App() {
         </div>
 
         {/* METRIC STRIP */}
+        <p className="wrap gl-hint">The five numbers that move PDI most. The small coloured tag on each card is the change over the last 4 weeks: green means the move is good for PDI, red means bad. The line shows the last 3 months.</p>
         <div className="wrap metrics">
           {METRICS.map((m) => {
             const ser = liveData?.series?.[m.key];
@@ -372,43 +374,43 @@ export default function App() {
       <main className="wrap">
         {/* MULTI-AGENT INTELLIGENCE */}
         <section id="intel" className="section">
-          <SectionHead eyebrow="Credit intelligence" title="What the agents found, and where they disagree" text="Fifteen specialist and helper agents investigate PDI and the credit market from different angles, challenge each other's conclusions, and a chief agent writes the briefing. Educational analysis, not advice." />
+          <SectionHead eyebrow="Credit intelligence" title="What the agents found, and where they disagree" text="Fifteen specialist and helper agents investigate PDI and the credit market from different angles, challenge each other's conclusions, and a chief agent writes the briefing. Educational analysis, not advice." plain="A team of automated analysts each checks one area: credit markets, PDI’s holdings, interest rates, the monthly payout and more. They argue with each other, then a “chief” writes the summary in the box below. Two scores sum it up. Credit Health: how good conditions are for PDI today (0 = very bad, 50 = neutral, 100 = very good). Reversal Conditions: how much evidence there is that things are turning better (0 = none, 100 = a lot). Tap any word with a dotted underline to see what it means." />
           <Intelligence data={liveData} s={s} />
         </section>
 
         {/* TURNAROUND */}
         <section id="turnaround" className="section">
-          <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." />
+          <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." plain="One number from 0 to 100 that tracks signs of a turnaround in the markets PDI depends on. Under 30: still getting worse. 45–55: balanced, no clear direction. Over 70: clearly improving. It updates every weekday, so you can watch it move over time. It is not a buy or sell signal." />
           <Turnaround data={liveData} s={s} d={d} />
         </section>
 
         {/* QUANT / POSITION SIZING */}
         <section id="quant" className="section">
-          <SectionHead eyebrow="Position sizing" title="When would the rules add or trim?" text="Two rule-based playbooks turn the signals into a position size: one built on how credit value investors describe their approach, one on how systematic funds trade. Both are tested against simply holding PDI." />
+          <SectionHead eyebrow="Position sizing" title="When would the rules add or trim?" text="Two rule-based playbooks turn the signals into a position size: one built on how credit value investors describe their approach, one on how systematic funds trade. Both are tested against simply holding PDI." plain="Shows how two sets of rules would size a PDI position today, as a share of the most you’d ever want to hold. 100% = your full amount, 50% = half, 0% = none. The test below shows how those rules would have done in the past compared with simply holding PDI the whole time. Educational only, not advice." />
           <Quant data={liveData} style={s.quantStyle} onStyle={(k) => setS((p) => ({ ...p, quantStyle: k }))} />
         </section>
 
         {/* HOLDINGS */}
         <section id="holdings" className="section">
-          <SectionHead eyebrow="Holdings" title="What PDI owns, and how each part is doing" text="Every slice of the fund is matched to the signals that track it, so you can see which parts are healing and which are still under pressure." />
+          <SectionHead eyebrow="Holdings" title="What PDI owns, and how each part is doing" text="Every slice of the fund is matched to the signals that track it, so you can see which parts are healing and which are still under pressure." plain="PDI is a basket of many bonds and loans. This shows what’s in the basket (from PIMCO’s latest report) and whether the market for each part is improving (green), mixed (yellow) or getting worse (red)." />
           <Holdings data={liveData} s={s} />
         </section>
 
         {/* OUTLOOK */}
         <section id="outlook" className="section">
-          <SectionHead eyebrow="Outlook" title="Where could PDI's price be in 1, 3, 6 and 12 months?" text="A range of plausible prices, not a single prediction. Nobody can know the future price; this shows how wide the possibilities are, based on how PDI has actually moved." />
+          <SectionHead eyebrow="Outlook" title="Where could PDI's price be in 1, 3, 6 and 12 months?" text="A range of plausible prices, not a single prediction. Nobody can know the future price; this shows how wide the possibilities are, based on how PDI has actually moved." plain="Nobody knows where the price will go. This shows a range of reasonable outcomes based on how much PDI’s price usually moves. The middle line is the central estimate; the darker band is where the price lands about half the time, the lighter band about 8 times in 10, if markets behave as they have recently. Real crashes can go beyond these ranges." />
           <Outlook s={s} d={d} data={liveData} opts={s.outlook} onOpts={(o) => setS((p) => ({ ...p, outlook: o }))} />
         </section>
 
         {/* WHAT-IF */}
         <section id="whatif" className="section">
-          <SectionHead eyebrow="Scenario planner" title="What happens to PDI if rates or spreads move?" text="Drag the sliders or pick a ready-made scenario. The estimate starts from today's real readings." />
+          <SectionHead eyebrow="Scenario planner" title="What happens to PDI if rates or spreads move?" text="Drag the sliders or pick a ready-made scenario. The estimate starts from today's real readings." plain="Ask “what if?”. Move a slider, for example junk-bond spreads up 1 percentage point (100 bp), and see roughly what that would do to PDI’s price, its holdings’ value and its yield. Results use simple rules of thumb, so treat them as rough guides, not predictions." />
           <WhatIf s={s} d={d} onChange={(w) => setS((p) => ({ ...p, whatif: w }))} />
         </section>
 
         {/* SIGNALS */}
         <section id="signals" className="section">
-          <SectionHead eyebrow="Signals" title="Seven signs that a turn is building" text="✓ good sign · ! worth watching · ✗ warning sign. The regime label above comes from these." />
+          <SectionHead eyebrow="Signals" title="Seven signs that a turn is building" text="✓ good sign · ! worth watching · ✗ warning sign. The regime label above comes from these." plain="Seven checks behind the label at the top of the page: green ✓ = good sign for PDI, yellow ! = worth watching, red ✗ = warning. Below them are the key numbers for whether PDI is cheap or expensive and how much it pays." />
           <div className="two-col">
             <div className="panel pad">
               <div className={`regime-head ${r.regime.key}`}>
@@ -432,11 +434,11 @@ export default function App() {
               <p className="intro">Is PDI cheap or expensive, and how much does it pay?</p>
             <div className="stats">
               <Stat label="Premium / discount" value={pct(d.premium)} sub={d.discountSignal.label} tone={d.discountSignal.tone} explain="Negative = shares sell for less than the holdings are worth (a sale)." />
-              <Stat label="Discount z-score" value={signed(d.z)} sub={d.zSignal.label} tone={d.zSignal.tone} explain="How unusual today's discount is. Below −1 = cheaper than normal." />
-              <Stat label="Dist. yield on price" value={pct(d.distYieldPrice)} sub={`$${d.annualDist.toFixed(3)} / yr`} explain="What you'd earn per year buying at today's price." />
-              <Stat label="Dist. yield on NAV" value={pct(d.distYieldNav)} sub="What the portfolio must earn" explain="If PDI can't earn this, the payout may get cut." />
-              <Stat label="2s10s curve" value={`${signed(d.curveBps, 0)} bp`} sub={d.curveShape} explain="10Y minus 2Y. Upward slope is normal and healthy." />
-              <Stat label="Levered carry" value={`${signed(d.carrySpread)} pts`} sub={`HY yield − est. funding ${d.fundingCost.toFixed(2)}%`} tone={d.carrySpread > 2.5 ? 'good' : d.carrySpread > 1 ? 'neutral' : 'bad'} explain="Profit on borrowed money: what PDI earns minus what it pays to borrow." />
+              <Stat label="How unusual the discount is" value={signed(d.z)} sub={d.zSignal.label} tone={d.zSignal.tone} explain="0 = a normal discount for PDI. Below −1 = cheaper than usual; below −2 = rarely this cheap. Above +1 = more expensive than usual." />
+              <Stat label="Yearly payout ÷ share price" value={pct(d.distYieldPrice)} sub={`$${d.annualDist.toFixed(3)} / yr`} explain="What you'd earn per year buying at today's price." />
+              <Stat label="Yearly payout ÷ holdings’ value" value={pct(d.distYieldNav)} sub="What the portfolio must earn" explain="If PDI can't earn this, the payout may get cut." />
+              <Stat label="Long vs short rates (10Y − 2Y)" value={`${signed(d.curveBps, 0)} bp`} sub={d.curveShape} explain="Long-term minus short-term interest rates. Positive (long rates higher) is normal and healthy; negative often comes before recessions." />
+              <Stat label="Profit on borrowed money" value={`${signed(d.carrySpread)} pts`} sub={`HY yield − est. funding ${d.fundingCost.toFixed(2)}%`} tone={d.carrySpread > 2.5 ? 'good' : d.carrySpread > 1 ? 'neutral' : 'bad'} explain="Profit on borrowed money: what PDI earns minus what it pays to borrow." />
             </div>
             </div>
           </div>
@@ -444,43 +446,43 @@ export default function App() {
 
         {/* MECHANICS */}
         <section id="mechanics" className="section">
-          <SectionHead eyebrow="How it works" title="How the pieces fit together today" text="Why each number matters for PDI, written with today's values. The shaded box in each card is the bottom line." />
+          <SectionHead eyebrow="How it works" title="How the pieces fit together today" text="Why each number matters for PDI, written with today's values. The shaded box in each card is the bottom line." plain="Explains, using today’s numbers, how interest rates, credit spreads, borrowing and PDI’s discount fit together to push its price up or down. The shaded box in each card is the bottom line." />
           <div className="three-col">
             <div className="panel pad">
             <div className="mech">
               <h3><span className="num-tag">1</span> 2-Year Treasury → PDI leverage &amp; financing</h3>
               <p>
-                PDI borrows mostly through reverse-repo agreements that reset off SOFR, the overnight lending rate; the 2Y
-                shows where markets think short rates are heading. At a {d.fundingBaseLabel} of <b>{d.fundingBase.toFixed(2)}%</b> plus an assumed{' '}
+                PDI borrows money to buy more bonds, mostly through short-term loans whose rate resets with SOFR (the overnight
+                lending rate). The 2-year Treasury shows where markets think those short-term rates are heading. At a {d.fundingBaseLabel} of <b>{d.fundingBase.toFixed(2)}%</b> plus an assumed{' '}
                 <b>{s.repoSpread.toFixed(2)}%</b> funding spread, borrowed money costs roughly <b>{d.fundingCost.toFixed(2)}%</b>{' '}
-                against an HY yield of <b>{s.hyYield.toFixed(2)}%</b>, a carry of <b>{d.carrySpread.toFixed(2)} pts</b> on the{' '}
-                ~{s.leverage}% of assets that are borrowed.
+                against the <b>{s.hyYield.toFixed(2)}%</b> junk bonds pay. So PDI earns about <b>{d.carrySpread.toFixed(2)} percentage points</b> of
+                profit on the ~{s.leverage}% of its assets bought with borrowed money.
               </p>
               <p className={`callout ${r.panicRateDrop ? 'bad' : s.trends.y2 === 'down' ? 'good' : s.trends.y2 === 'up' ? 'bad' : 'neutral'}`}>
                 {r.panicRateDrop
-                  ? 'Read: PANIC DROP. The 2Y is falling while stress rises (VIX ≥ 28, or stocks falling with spreads widening). Cheaper funding is swamped by credit losses — this is a flight to safety, not relief.'
+                  ? 'Bottom line: PANIC DROP. Short-term rates are falling because investors are scared (high fear, falling stocks, wider spreads). Cheaper borrowing doesn’t make up for losses on PDI’s bonds: this is a flight to safety, not relief.'
                   : s.trends.y2 === 'down'
-                  ? `Read: HEALTHY PULLBACK. The 2Y is easing with ${s.fed === 'easing' ? 'easing' : s.fed === 'pause' ? 'paused' : 'tightening'} Fed expectations and VIX at ${s.vix}. Lower funding costs widen PDI's carry without a credit scare.`
+                  ? `Bottom line: HEALTHY PULLBACK. Short-term rates are easing with ${s.fed === 'easing' ? 'easing' : s.fed === 'pause' ? 'paused' : 'tightening'} Fed expectations and VIX at ${s.vix}. Cheaper borrowing boosts PDI’s profit without a credit scare.`
                   : s.trends.y2 === 'up'
-                  ? 'Read: FUNDING PRESSURE. A rising 2Y lifts borrowing costs, squeezes net investment income, and can pressure coverage and NAV.'
-                  : 'Read: FRONT END ANCHORED. Funding costs are stable; spreads and NAV are doing the driving.'}
+                  ? 'Bottom line: FUNDING PRESSURE. Rising short-term rates make PDI’s borrowing more expensive, which cuts the income it earns and can hurt the payout and NAV.'
+                  : 'Bottom line: BORROWING COSTS STEADY. Short-term rates aren’t moving much, so credit spreads and the value of PDI’s holdings are what matter right now.'}
               </p>
               <p className="muted">
-                Curve: 2s10s at {signed(d.curveBps, 0)} bp ({d.curveShape.toLowerCase()}). A curve steepening because the
-                2Y falls (bull steepener) is usually friendlier to leveraged credit than one steepening because the 10Y rises
-                (bear steepener).
+                Long-term rates are {signed(d.curveBps, 0)} bp above short-term rates (yield curve {d.curveShape.toLowerCase()}). If that gap
+                widens because short-term rates fall, it usually helps PDI (cheaper borrowing). If it widens because long-term rates
+                rise, it usually hurts (bond values fall).
               </p>
             </div>
 
             </div>
             <div className="panel pad">
             <div className="mech">
-              <h3><span className="num-tag">2</span> HY OAS vs. effective yield vs. equities</h3>
+              <h3><span className="num-tag">2</span> Junk-bond spread vs. total yield vs. stocks</h3>
               <p>
-                The HY effective yield (<b>{s.hyYield.toFixed(2)}%</b>) is two things added together: a Treasury
-                component (~<b>{d.hyTsyComponent.toFixed(2)}%</b>, roughly the yield on Treasuries matching the index's
-                cash flows) and the <b>OAS</b> (<b>{s.oas.toFixed(2)}%</b>), the extra compensation for default and liquidity
-                risk measured over the Treasury <i>spot curve</i>, with bond call options stripped out.
+                The total yield on junk bonds (<b>{s.hyYield.toFixed(2)}%</b>) is two things added together: the safe
+                government rate (~<b>{d.hyTsyComponent.toFixed(2)}%</b>, what Treasuries of similar length pay) plus the
+                <b> spread</b> (<b>{s.oas.toFixed(2)}%</b>), the extra interest investors demand for the risk that the company
+                won’t pay them back.
               </p>
               <div className="decomp">
                 <div className="decomp-bar">
@@ -489,17 +491,17 @@ export default function App() {
                 </div>
               </div>
               <p>
-                That split matters: total yield can fall because Treasuries rallied while OAS <i>widened</i> (a risk-off
-                signal hiding inside a lower yield), or because OAS compressed (genuine credit relief).
+                That split matters. The total yield can fall because government rates dropped while the spread <i>widened</i>
+                (investors getting more nervous, hidden inside a lower yield), or because the spread shrank (genuine relief).
                 {s.trends.hyYield === 'down' && s.trends.oas === 'up' && ' That is the pattern right now: the yield drop is coming from Treasuries, not credit healing.'}
                 {s.trends.hyYield === 'down' && s.trends.oas === 'down' && ' Right now both are falling, so credit is genuinely healing.'}
               </p>
               <p className={`callout ${r.oasRolling ? 'good' : s.trends.oas === 'up' ? 'bad' : 'neutral'}`}>
                 {r.oasRolling
-                  ? `Read: OAS has narrowed for ${s.oasWeeks} weeks with lower highs. Historically credit often turns first, while equities are still choppy${s.trends.equities !== 'up' ? ' (as they are now)' : ''}, which is why CEF prices can stabilize ahead of a broad equity recovery.`
+                  ? `Bottom line: spreads have narrowed for ${s.oasWeeks} weeks, with each bounce lower than the last. Credit markets often turn before stocks do, while stocks are still choppy${s.trends.equities !== 'up' ? ' (as they are now)' : ''}, which is why CEF prices can stabilize ahead of a broad equity recovery.`
                   : s.trends.oas === 'up'
-                  ? 'Read: Spreads are still widening. Until OAS stops making higher highs, CEF price stabilization is fragile even if equities bounce.'
-                  : `Read: No confirmed credit turn. Look for OAS to hold below a prior peak for 2–4+ weeks${s.oasLowerHighs ? '' : ' and make lower highs'}.`}
+                  ? 'Bottom line: spreads are still widening. Until they stop rising, any recovery in PDI’s price is fragile, even if stocks bounce.'
+                  : `Bottom line: no confirmed turn in credit yet. The sign to look for is spreads staying below their recent high for 2–4+ weeks${s.oasLowerHighs ? '' : ', with each bounce lower than the last'}.`}
               </p>
               <p className="muted">
                 Level context: about the {Math.round((longRunOasPct(s.oas) || 0) * 100)}th percentile of its range since 1997 (estimated). OAS {s.oas < 3 ? 'below 3% is historically tight, so upside comes mostly from carry, not compression' : s.oas < 4.5 ? 'between 3% and 4.5% is near long-run normal' : s.oas < 6.5 ? 'between 4.5% and 6.5% prices in meaningful stress, which leaves room to compress' : 'above 6.5% has historically coincided with recession-type stress'}.
@@ -516,18 +518,18 @@ export default function App() {
                 {pct(d.distYieldNav)} (on NAV) to <b>{pct(d.distYieldPrice)}</b> (on price).
               </p>
               <p>
-                Torque: with ~{s.leverage}% leverage, a 1% move in the underlying portfolio moves NAV by about{' '}
+                Because PDI borrows (~{s.leverage}% of its assets), a 1% move in what it owns moves NAV by about{' '}
                 <b>{d.equityMultiplier.toFixed(2)}%</b>. If spreads tighten <i>and</i> the discount narrows, both effects stack
                 on the price; in a sell-off they stack the other way.
               </p>
               <p className={`callout ${s.coverage >= 100 ? 'good' : s.coverage >= 90 ? 'neutral' : 'bad'}`}>
                 Coverage at {s.coverage}%: {s.coverage >= 100
                   ? 'income is paying the distribution.'
-                  : `the payout is running ahead of income. Shortfalls get covered by undistributed income (UNII), gains, or return of capital (ROC). Destructive ROC erodes NAV over time, and sustained shortfalls raise the odds of a cut, which typically widens the discount.`}
+                  : `the fund pays out more than it earns. The gap is covered from saved-up income (UNII), trading gains, or by handing back shareholders’ own money (return of capital), which shrinks NAV over time. A long-running shortfall raises the odds of a payout cut, and cuts usually push the share price down.`}
               </p>
               {r.taxLossSeason && (
                 <p className="callout neutral">
-                  Seasonal note: November–December tax-loss selling often pushes CEF discounts wider for reasons unrelated
+                  Seasonal note: November–December tax-loss selling often pushes closed-end fund discounts wider for reasons unrelated
                   to fundamentals. That pressure tends to ease in January.
                 </p>
               )}
@@ -538,7 +540,7 @@ export default function App() {
 
         {/* DATA */}
         <section id="data" className="section">
-          <SectionHead eyebrow="Data" title="Live feed and quick updates" text="Market numbers arrive automatically every weekday. You can also type in news as it happens." />
+          <SectionHead eyebrow="Data" title="Live feed and quick updates" text="Market numbers arrive automatically every weekday. You can also type in news as it happens." plain="Where every number comes from and when it last updated. A green dot means the source updated normally; amber means a source failed today and the last good value is being used. You can also type a news headline to update the numbers yourself." />
           <div className="panel pad">
         {liveStatus === 'loading' && <p className="note">Loading data feed…</p>}
         {liveStatus === 'missing' && (
@@ -651,7 +653,7 @@ export default function App() {
 
         {/* INPUTS */}
         <section id="inputs" className="section">
-          <SectionHead eyebrow="Inputs" title="Fine-tune the numbers" text="Most of these fill in automatically (marked live). Distribution, coverage and leverage come from PIMCO's monthly reports." />
+          <SectionHead eyebrow="Inputs" title="Fine-tune the numbers" text="Most of these fill in automatically (marked live). Distribution, coverage and leverage come from PIMCO's monthly reports." plain="The raw numbers behind everything on the page. Most fill in automatically (marked live). You only need to change the three PIMCO figures (monthly payout, coverage and leverage) when PIMCO publishes new ones." />
           <div className="inputs-grid">
           <Card kicker="Inputs" title="PDI fund" intro="Facts about the fund itself. Price and NAV fill in automatically; the rest you can update from PIMCO's monthly reports.">
             <NumInput label="Market price" hint="What one share costs on the stock market today." live={lv('price')} unit="$" value={s.price} onChange={set('price')} min={5} max={30} step={0.01} />
@@ -660,15 +662,15 @@ export default function App() {
             <NumInput label="Distribution coverage" unit="%" value={s.coverage} onChange={set('coverage')} min={50} max={150} step={1} hint="Net investment income ÷ distributions, from PIMCO's monthly UNII report (use the fiscal-year-to-date figure). Latest: 70.4% as of Sep 30, 2026." />
             <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.1} hint="Latest: about 36.6% of total managed assets (CEFConnect, Dec 18, 2026). Check PIMCO’s monthly fact sheet." />
             <div className="two">
-              <NumInput label="Hist. avg premium" hint="PDI's usual price vs NAV over the years." unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />
-              <NumInput label="Hist. std dev" hint="How much that usually swings." unit="pts" value={s.histStdPrem} onChange={set('histStdPrem')} min={0.5} max={15} step={0.1} />
+              <NumInput label="Usual premium or discount" hint="PDI's usual price vs NAV over the years." unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />
+              <NumInput label="How much it usually swings" hint="How much that usually swings." unit="pts" value={s.histStdPrem} onChange={set('histStdPrem')} min={0.5} max={15} step={0.1} />
             </div>
           </Card>
 
           <Card kicker="Inputs" title="Credit" intro="How nervous lenders are about riskier companies. PDI owns a lot of this kind of debt, so these numbers matter most.">
-            <NumInput label="ICE BofA US HY OAS" live={lv('oas')} unit="%" value={s.oas} onChange={set('oas')} min={2} max={12} step={0.01} hint="Extra yield investors demand to lend to riskier companies. Rising = fear (bad for PDI); falling = confidence (good)." />
-            <NumInput label="ICE BofA US HY Effective Yield" hint="Total yield on junk bonds = Treasury yield + OAS. Higher usually means bond prices fell." live={lv('hyYield')} unit="%" value={s.hyYield} onChange={set('hyYield')} min={3} max={16} step={0.01} />
-            <NumInput label="Weeks the OAS trend has held" hint="Turns usually need 3+ weeks to be trusted." live={lv('oasWeeks')} unit="wks" value={s.oasWeeks} onChange={set('oasWeeks')} min={0} max={12} step={1} />
+            <NumInput label="Junk-bond spread (ICE BofA HY OAS)" live={lv('oas')} unit="%" value={s.oas} onChange={set('oas')} min={2} max={12} step={0.01} hint="Extra yield investors demand to lend to riskier companies. Rising = fear (bad for PDI); falling = confidence (good)." />
+            <NumInput label="Junk-bond total yield (ICE BofA)" hint="Total yield on junk bonds = Treasury yield + OAS. Higher usually means bond prices fell." live={lv('hyYield')} unit="%" value={s.hyYield} onChange={set('hyYield')} min={3} max={16} step={0.01} />
+            <NumInput label="Weeks the spread trend has lasted" hint="Turns usually need 3+ weeks to be trusted." live={lv('oasWeeks')} unit="wks" value={s.oasWeeks} onChange={set('oasWeeks')} min={0} max={12} step={1} />
             <label className="check">
               <input type="checkbox" checked={s.oasLowerHighs} onChange={(e) => set('oasLowerHighs')(e.target.checked)} />
               OAS is making <b>lower highs</b> on each bounce
@@ -692,8 +694,8 @@ export default function App() {
 
           <Card kicker="Inputs" title="Multi-week trend direction (2–4+ weeks)" intro="Which way each number has been heading over the last month. Green buttons are good for PDI, red are bad.">
             <p className="note">{applied.length ? 'Set automatically from the 4-week change in the data feed. You can still override them.' : 'Set these from what you see on a weekly chart, not one or two days of moves.'}</p>
-            <TrendPicker metric="oas" label="HY OAS" value={s.trends.oas} onChange={setTrend('oas')} />
-            <TrendPicker metric="hyYield" label="HY effective yield" value={s.trends.hyYield} onChange={setTrend('hyYield')} />
+            <TrendPicker metric="oas" label="Junk-bond spread" value={s.trends.oas} onChange={setTrend('oas')} />
+            <TrendPicker metric="hyYield" label="Junk-bond total yield" value={s.trends.hyYield} onChange={setTrend('hyYield')} />
             <TrendPicker metric="y2" label="2Y Treasury" value={s.trends.y2} onChange={setTrend('y2')} />
             <TrendPicker metric="y10" label="10Y Treasury" value={s.trends.y10} onChange={setTrend('y10')} />
             <TrendPicker metric="discount" label="PDI discount" value={s.trends.discount} onChange={setTrend('discount')} />
@@ -705,7 +707,7 @@ export default function App() {
 
         {/* HISTORY */}
         <section id="history" className="section">
-          <SectionHead eyebrow="Tracking" title="Your snapshot diary" text="One row is saved automatically each day new data arrives. You can also save your own." />
+          <SectionHead eyebrow="Tracking" title="Your snapshot diary" text="One row is saved automatically each day new data arrives. You can also save your own." plain="A daily diary of the key numbers so you can see how things changed over weeks and months. It is saved in this browser only." />
           <div className="panel pad">
             <div className="hist-actions">
               <button className="primary" onClick={snapshot}>Save snapshot</button>
@@ -761,32 +763,34 @@ export default function App() {
 
         {/* LEARN */}
         <section id="learn" className="section">
-          <SectionHead eyebrow="Learn" title="Key terms in plain English" />
+          <SectionHead eyebrow="Learn" title="Key terms in plain English" plain="Every technical word on this site, explained. You can also tap any word with a dotted underline anywhere on the page." />
           <div className="glossary-grid">
-            {GLOSSARY.map(([t, g]) => (
-              <div className="panel term" key={t}><dt>{t}</dt><dd>{g}</dd></div>
-            ))}
+            {[...new Map([...GLOSSARY.map(([t, g]) => [t.toLowerCase().split(' (')[0], [t, g]]), ...TERMS.map(([, t, g]) => [t.toLowerCase().split(' (')[0], [t, g]])]).values()]
+              .sort((a, b) => a[0].localeCompare(b[0]))
+              .map(([t, g]) => (
+                <div className="panel term nogloss" key={t}><dt>{t}</dt><dd>{g}</dd></div>
+              ))}
           </div>
         </section>
 
       <footer className="disclaimer">
-        <b>Disclaimer.</b> This is a tracking and educational framework, not financial, investment or tax advice, and not a
-        signal that a bottom is in. Regime labels are rules-of-thumb built from the inputs you enter; they cannot predict
-        when or whether a turn happens. Leverage, distribution and fund statistics change; confirm them against PIMCO's
-        current fund documents and consult a licensed advisor before making investment decisions. The starting values are
-        illustrative examples, not live data.
+        <b>Disclaimer.</b> This site is for learning and tracking only. It is not financial, investment or tax advice, and
+        nothing here can tell you for sure when PDI will bottom or recover. Scores and labels are rules of thumb built from public
+        data, which can be late or wrong. Fund figures change, so check PIMCO’s own documents, and talk to a licensed advisor
+        before making investment decisions.
       </footer>
       </main>
     </div>
   );
 }
 
-function SectionHead({ eyebrow, title, text }) {
+function SectionHead({ eyebrow, title, text, plain }) {
   return (
     <div className="section-head">
       <div className="eyebrow">{eyebrow}</div>
       <h2>{title}</h2>
       {text && <p>{text}</p>}
+      {plain && <div className="plain-box"><span>In plain English</span><p>{plain}</p></div>}
     </div>
   );
 }
@@ -795,8 +799,8 @@ const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
 const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
 const METRICS = [
-  { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
-  { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'oas', label: 'Junk-bond spread', cap: 'Extra interest risky borrowers pay · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'hyYield', label: 'Junk-bond total yield', cap: 'Treasury rate + spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'y2', label: '2-Year Treasury', cap: 'Where markets see short rates heading', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'y10', label: '10-Year Treasury', cap: 'Long-term rate', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'vix', label: 'VIX', cap: 'Fear gauge · under 20 is calm', goodDown: true, bp: false, fmt: (v) => v.toFixed(1) },
@@ -857,4 +861,9 @@ function buildTrendHints(history) {
     `Premium/discount moved ${(last.premium - base.premium).toFixed(1)} pts; NAV ${((last.nav / base.nav - 1) * 100).toFixed(1)}%.`,
     `OAS is ${((oasPeakSinceBase - last.oas) * 100).toFixed(0)} bp below its highest snapshot in this window.`,
   ];
+}
+
+export default function App() {
+  const tree = AppInner();
+  return <><Gloss>{tree}</Gloss><GlossTip /></>;
 }

@@ -1,11 +1,12 @@
 import React from 'react';
+import { Gloss } from './Jargon.jsx';
 import { whatIf, WHATIF_DEFAULTS, WHATIF_PRESETS } from './engine.js';
 
 const money = (v) => `${v < 0 ? '−' : '+'}$${Math.abs(v).toFixed(2)}`;
 const pc = (v, dp = 1) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(dp)}%`;
 const bp = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(Math.round(v))} bp`;
 
-function LevelSlider({ label, now, delta, onDelta, min, max, disabled, hint, explain }) {
+function LevelSliderInner({ label, now, delta, onDelta, min, max, disabled, hint, explain }) {
   const level = now + delta / 100;
   return (
     <div className={`wi-slider ${disabled ? 'off' : ''}`}>
@@ -43,7 +44,7 @@ function LevelSlider({ label, now, delta, onDelta, min, max, disabled, hint, exp
   );
 }
 
-export default function WhatIf({ s, d, onChange }) {
+function WhatIfInner({ s, d, onChange }) {
   const w = { ...WHATIF_DEFAULTS, ...(s.whatif || {}) };
   const r = whatIf(s, d, w);
   const set = (patch) => onChange({ ...w, ...patch });
@@ -171,4 +172,12 @@ export default function WhatIf({ s, d, onChange }) {
       </details>
     </section>
   );
+}
+
+export default function WhatIf(props) {
+  return <Gloss>{WhatIfInner(props)}</Gloss>;
+}
+
+function LevelSlider(props) {
+  return <Gloss>{LevelSliderInner(props)}</Gloss>;
 }

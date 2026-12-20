@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Gloss } from './Jargon.jsx';
 import { turnaround, GROUPS, zoneOf } from './turnaround.js';
 import { whatIf, WHATIF_DEFAULTS, WHATIF_PRESETS } from './engine.js';
 import { useWidth } from './Charts.jsx';
@@ -93,7 +94,7 @@ const STEPS = [
   { key: 'recovery', n: 4, title: 'Turn confirmed', text: 'The cheapest prices are usually behind by now. The main risk left is a relapse, so they keep watching the early signals.' },
 ];
 
-export default function Turnaround({ data, s, d }) {
+function TurnaroundInner({ data, s, d }) {
   const r = useMemo(() => (data ? turnaround(data) : null), [data]);
   const stress = useMemo(() => {
     const pick = (name) => {
@@ -230,4 +231,8 @@ export default function Turnaround({ data, s, d }) {
       </p>
     </div>
   );
+}
+
+export default function Turnaround(props) {
+  return <Gloss>{TurnaroundInner(props)}</Gloss>;
 }

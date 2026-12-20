@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Gloss } from './Jargon.jsx';
 import { makeStore } from './agents/store.js';
 import { intelligence, changesSince, upcomingEvents, HEALTH_CLASSES, REVERSAL_CLASSES, classOf } from './agents/cio.js';
 import { backtest, BT_COMPONENTS } from './agents/backtest.js';
@@ -13,7 +14,7 @@ const dirTone = (d) => (d > 0 ? 'good' : d < 0 ? 'bad' : 'neutral');
 const pc = (x, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%`);
 const KIND = { fact: 'Reported fact', estimate: 'Estimate', missing: 'Missing data' };
 
-function ScoreTile({ label, score, cls, sub, scale }) {
+function ScoreTileInner({ label, score, cls, sub, scale }) {
   return (
     <div className={`ai-score t-${tone(score)}`}>
       <div className="ai-score-label">{label}</div>
@@ -32,7 +33,7 @@ function ScoreTile({ label, score, cls, sub, scale }) {
 }
 
 // Plain-English key for a 0-100 bar chart
-function ScaleKey({ zero, hundred, bands, overall }) {
+function ScaleKeyInner({ zero, hundred, bands, overall }) {
   return (
     <div className="ai-key">
       <div className="ai-key-ends"><span><b>0</b> = {zero}</span><span><b>100</b> = {hundred}</span></div>
@@ -56,7 +57,7 @@ const CLUSTER_PLAIN = {
   technical: 'Chart: price trend, momentum and volume (least reliable, lowest weight).',
 };
 
-function AgentCard({ a, open, onToggle, acc }) {
+function AgentCardInner({ a, open, onToggle, acc }) {
   return (
     <div className={`ai-agent ${open ? 'open' : ''}`}>
       <button className="ai-agent-head" onClick={onToggle} aria-expanded={open}>
@@ -100,7 +101,7 @@ function AgentCard({ a, open, onToggle, acc }) {
   );
 }
 
-export default function Intelligence({ data, s }) {
+function IntelligenceInner({ data, s }) {
   const [hist, setHist] = useState(null);
   const [histErr, setHistErr] = useState(false);
   const [view, setView] = useState('daily');
@@ -379,4 +380,20 @@ export default function Intelligence({ data, s }) {
       </div>
     </div>
   );
+}
+
+export default function Intelligence(props) {
+  return <Gloss>{IntelligenceInner(props)}</Gloss>;
+}
+
+function AgentCard(props) {
+  return <Gloss>{AgentCardInner(props)}</Gloss>;
+}
+
+function ScoreTile(props) {
+  return <Gloss>{ScoreTileInner(props)}</Gloss>;
+}
+
+function ScaleKey(props) {
+  return <Gloss>{ScaleKeyInner(props)}</Gloss>;
 }

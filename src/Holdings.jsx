@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { Gloss } from './Jargon.jsx';
 import { turnaround } from './turnaround.js';
 
 // PIMCO Dynamic Income Fund annual report (Form N-CSR), allocation as of June 30, 2026.
@@ -26,7 +27,7 @@ function status(states) {
   return { key: 'mixed', label: 'Mixed / steady' };
 }
 
-export default function Holdings({ data, s }) {
+function HoldingsInner({ data, s }) {
   const t = useMemo(() => (data ? turnaround(data) : null), [data]);
   const byKey = useMemo(() => Object.fromEntries((t?.signals || []).map((x) => [x.key, x])), [t]);
   const eqState = s.trends.equities === 'up' ? 1 : s.trends.equities === 'down' ? -1 : 0;
@@ -75,4 +76,8 @@ export default function Holdings({ data, s }) {
       </p>
     </div>
   );
+}
+
+export default function Holdings(props) {
+  return <Gloss>{HoldingsInner(props)}</Gloss>;
 }

@@ -15,6 +15,7 @@ const T = (d) => new Date(d + 'T00:00:00Z').getTime();
 
 // index of last observation on or before t (binary search); -1 if none
 function idxAt(ser, t) {
+  if (!ser || !ser.length) return -1;
   let lo = 0, hi = ser.length - 1, ans = -1;
   while (lo <= hi) {
     const m = (lo + hi) >> 1;
@@ -500,7 +501,7 @@ export const GROUPS = {
 };
 
 function scoreAt(t, S) {
-  const results = SIGNALS.map((sig) => ({ sig, r: sig.eval(t, S) }));
+  const results = SIGNALS.map((sig) => ({ sig, r: (() => { try { return sig.eval(t, S); } catch { return null; } })() }));
   const agg = (filter) => {
     let w = 0, x = 0;
     for (const { sig, r } of results) if (r && filter(sig)) { w += sig.weight; x += sig.weight * r.state; }
