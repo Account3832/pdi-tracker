@@ -59,7 +59,8 @@ export function LineChart({ series, height = 280, format = (v) => v.toFixed(2), 
   // Month ticks along the x axis
   const xTicks = [];
   const d0 = new Date(tMin);
-  for (let d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1)); d.getTime() <= tMax; d.setUTCMonth(d.getUTCMonth() + 1)) {
+  const long = tMax - tMin > 420 * 864e5;
+  for (let d = new Date(Date.UTC(d0.getUTCFullYear(), long ? 12 : d0.getUTCMonth() + 1, 1)); d.getTime() <= tMax; d.setUTCMonth(d.getUTCMonth() + (long ? 12 : 1))) {
     xTicks.push(d.getTime());
   }
 
@@ -90,7 +91,7 @@ export function LineChart({ series, height = 280, format = (v) => v.toFixed(2), 
         ))}
         {xTicks.map((t) => (
           <text key={t} x={xs(t)} y={height - 8} className="axis" textAnchor="middle">
-            {new Date(t).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}
+            {long ? new Date(t).getUTCFullYear() : new Date(t).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}
           </text>
         ))}
         {pts.map((p, i) => (

@@ -67,7 +67,8 @@ async function get(url, asJson = false) {
 }
 
 async function fred(id) {
-  const from = ['DRTSCILM', 'DRBLACBS', 'DRSFRMACBS', 'DRCRELEXFACBS', 'DRCCLACBS', 'DRCLACBS', 'CSUSHPINSA'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
+  const LONG = ['BAMLH0A0HYM2', 'VIXCLS', 'SOFR', 'DGS2', 'BAMLH0A3HYC', 'BAMLH0A1HYBB'];
+  const from = LONG.includes(id) ? isoDay(new Date(Date.now() - 1900 * 864e5)) : ['DRTSCILM', 'DRBLACBS', 'DRSFRMACBS', 'DRCRELEXFACBS', 'DRCCLACBS', 'DRCLACBS', 'CSUSHPINSA'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
   if (FRED_KEY) {
     // Official API (free key) — most reliable from cloud servers
     const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${FRED_KEY}&file_type=json&observation_start=${from}`, true);
@@ -162,8 +163,11 @@ async function previous() {
   try { return await get(`${url}?t=${Date.now()}`, true); } catch { return null; }
 }
 
-async function yahooPrice(symbol = 'PDI') {
-  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=1y&interval=1d`, true);
+const yahooDivs = {};
+async function yahooPrice(symbol = 'PDI', range = '1y') {
+  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=${range}&interval=1d&events=div`, true);
+  const divs = json?.chart?.result?.[0]?.events?.dividends;
+  if (divs) yahooDivs[symbol] = Object.values(divs).map((d) => [isoDay(new Date(d.date * 1000)), d.amount]).sort((a, b) => a[0].localeCompare(b[0]));
   const r = json?.chart?.result?.[0];
   const ts = r?.timestamp || [];
   const close = r?.indicators?.quote?.[0]?.close || [];
@@ -197,8 +201,8 @@ async function main() {
       for (const k of ['y2', 'y10', 'ff']) if (!series[k] && t[k].length) { series[k] = t[k]; sources[k] = { ok: true, source: k === 'ff' ? 'US Treasury 1-month bill (fed funds proxy)' : 'US Treasury', last: t[k].at(-1)[0] }; }
     } catch (e) { /* keep FRED error */ }
   }
-  for (const [k, sym, name] of [['hyg', 'HYG', 'Yahoo HYG (HY bond ETF)'], ['vix3m', '%5EVIX3M', 'Yahoo ^VIX3M'], ['bkln', 'BKLN', 'Yahoo BKLN (leveraged loan ETF)']]) {
-    try { series[k] = await yahooPrice(sym); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; }
+  for (const [k, sym, name, rng] of [['hyg', 'HYG', 'Yahoo HYG (HY bond ETF)', '5y'], ['vix3m', '%5EVIX3M', 'Yahoo ^VIX3M'], ['bkln', 'BKLN', 'Yahoo BKLN (leveraged loan ETF)']]) {
+    try { series[k] = await yahooPrice(sym, rng || '1y'); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; }
     catch (e) { sources[k] = { ok: false, source: name, error: String(e.message || e) }; }
   }
   for (const [k, sym, name] of [['vix', '%5EVIX', 'Yahoo ^VIX'], ['spx', '%5EGSPC', 'Yahoo ^GSPC']]) {
@@ -216,13 +220,14 @@ async function main() {
     sources.nav = { ok: false, source: 'CEFConnect', error: String(e.message || e) };
     // NAV fallback: Yahoo publishes closed-end fund NAVs under X<ticker>X
     try {
-      series.nav = await yahooPrice('XPDIX');
+      series.nav = await yahooPrice('XPDIX', '5y');
       sources.nav = { ok: true, source: 'Yahoo Finance (XPDIX)', last: series.nav.at(-1)[0] };
     } catch (e3) {
       sources.nav = { ok: false, source: 'CEFConnect / Yahoo XPDIX', error: String(e3.message || e3) };
     }
     try {
-      series.price = await yahooPrice();
+      series.price = await yahooPrice('PDI', '5y');
+      if (yahooDivs.PDI) { series.pdiDiv = yahooDivs.PDI; sources.pdiDiv = { ok: true, source: 'Yahoo Finance (PDI distributions)', last: series.pdiDiv.at(-1)[0] }; }
       sources.price = { ok: true, source: 'Yahoo Finance', last: series.price.at(-1)[0] };
     } catch (e2) {
       sources.price = { ok: false, source: 'CEFConnect / Yahoo Finance', error: String(e2.message || e2) };

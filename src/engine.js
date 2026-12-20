@@ -621,7 +621,8 @@ export function outlook(s, d, data, opts) {
   const sigma = volPct / 100;
 
   const prem = premiumSeries(series.price, series.nav);
-  const avgPrem = prem && prem.length > 40 ? prem.reduce((a, r) => a + r[1], 0) / prem.length : s.histMeanPrem;
+  const recent = prem ? prem.slice(-252) : null;
+  const avgPrem = recent && recent.length > 40 ? recent.reduce((a, r) => a + r[1], 0) / recent.length : s.histMeanPrem;
 
   // NAV drift per year from coverage (payout not earned comes out of NAV, extra income adds to it)
   const navDriftYr = o.useCoverage ? ((s.coverage - 100) / 100) * (d.distYieldNav / 100) : 0;

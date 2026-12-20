@@ -4,6 +4,7 @@ import { LineChart, Sparkline } from './Charts.jsx';
 import Outlook from './Outlook.jsx';
 import Turnaround from './Turnaround.jsx';
 import Holdings from './Holdings.jsx';
+import Quant from './Quant.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -235,7 +236,7 @@ export default function App() {
   const chartSeries = useMemo(() => {
     const ps = liveData?.series?.price, ns = liveData?.series?.nav;
     if (!ps || !ns) return null;
-    const days = { '1M': 31, '3M': 92, '6M': 184, '1Y': 366 }[range];
+    const days = { '1M': 31, '3M': 92, '6M': 184, '1Y': 366, '5Y': 1830 }[range];
     const lastT = new Date(ps[ps.length - 1][0] + 'T00:00:00Z').getTime();
     const cut = (arr) => arr.filter(([dt]) => new Date(dt + 'T00:00:00Z').getTime() >= lastT - days * 864e5);
     return [{ name: 'Price', color: C_PRICE, data: cut(ps) }, { name: 'NAV', color: C_NAV, data: cut(ns) }];
@@ -299,7 +300,7 @@ export default function App() {
                 <span><i style={{ background: C_NAV }} />NAV</span>
               </div>
               <div className="seg-tabs" role="tablist">
-                {['1M', '3M', '6M', '1Y'].map((k) => (
+                {['1M', '3M', '6M', '1Y', '5Y'].map((k) => (
                   <button key={k} role="tab" aria-selected={range === k} className={range === k ? 'on' : ''} onClick={() => setRange(k)}>{k}</button>
                 ))}
               </div>
@@ -371,6 +372,12 @@ export default function App() {
         <section id="turnaround" className="section">
           <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." />
           <Turnaround data={liveData} s={s} d={d} />
+        </section>
+
+        {/* QUANT / POSITION SIZING */}
+        <section id="quant" className="section">
+          <SectionHead eyebrow="Position sizing" title="When would the rules add or trim?" text="Two rule-based playbooks turn the signals into a position size: one built on how credit value investors describe their approach, one on how systematic funds trade. Both are tested against simply holding PDI." />
+          <Quant data={liveData} style={s.quantStyle} onStyle={(k) => setS((p) => ({ ...p, quantStyle: k }))} />
         </section>
 
         {/* HOLDINGS */}
@@ -778,7 +785,7 @@ function SectionHead({ eyebrow, title, text }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
