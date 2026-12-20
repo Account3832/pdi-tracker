@@ -7,6 +7,7 @@ import Turnaround from './Turnaround.jsx';
 import Holdings from './Holdings.jsx';
 import Quant from './Quant.jsx';
 import Intelligence from './Intelligence.jsx';
+import Diary from './Diary.jsx';
 import { Gloss, GlossTip, TERMS, Defs } from './Jargon.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
@@ -708,8 +709,13 @@ function AppInner() {
 
         {/* HISTORY */}
         <section id="history" className="section">
-          <SectionHead eyebrow="Tracking" title="Your snapshot diary" text="One row is saved automatically each day new data arrives. You can also save your own." plain="A daily diary of the key numbers so you can see how things changed over weeks and months. It is saved in this browser only." />
+          <SectionHead eyebrow="Tracking" title="Market diary" text="Every trading day of the key numbers, rebuilt automatically from the data feed, plus any snapshots you save yourself." plain="A day-by-day record of the numbers that matter most for PDI, so you can see how things changed over weeks and months. Pick a period and whether you want every day or one row per week. Green numbers moved in a direction that’s good for PDI, red ones in a bad direction. The column guide explains every column." />
           <div className="panel pad">
+            <Diary data={liveData} s={s} />
+          </div>
+          <div className="panel pad" style={{ marginTop: 16 }}>
+            <h3 className="panel-title">Your saved snapshots</h3>
+            <p className="intro">Snapshots record exactly what this page showed at a moment, including any numbers you typed in yourself. They are stored only in this browser.</p>
             <div className="hist-actions">
               <button className="primary" onClick={snapshot}>Save snapshot</button>
               <button onClick={exportHistory}>Export JSON</button>
@@ -728,13 +734,13 @@ function AppInner() {
               </ul>
             )}
             {history.length === 0 ? (
-              <p className="note">Save a snapshot each time you update readings. Once snapshots span two or more weeks, the tracker shows how each metric has moved so you can set the trend toggles from data, not memory.</p>
+              <p className="note">No saved snapshots yet. Press “Save snapshot” to keep a copy of what the page shows right now, including anything you typed in. The column meanings are the same as in the market diary above.</p>
             ) : (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Date</th><th>Price</th><th>NAV</th><th>Prem/Disc</th><th>OAS</th><th>HY Yld</th><th>2Y</th><th>10Y</th><th>VIX</th><th>Regime</th><th></th>
+                      <th>Date</th><th>Price</th><th>NAV</th><th>Discount / premium</th><th>Junk spread</th><th>Junk yield</th><th>2-yr rate</th><th>10-yr rate</th><th>VIX</th><th>Regime</th><th></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -744,11 +750,11 @@ function AppInner() {
                         <td>${h.price.toFixed(2)}</td>
                         <td>${h.nav.toFixed(2)}</td>
                         <td>{pct(h.premium, 1)}</td>
-                        <td>{h.oas.toFixed(2)}</td>
-                        <td>{h.hyYield.toFixed(2)}</td>
-                        <td>{h.y2.toFixed(2)}</td>
-                        <td>{h.y10.toFixed(2)}</td>
-                        <td>{h.vix}</td>
+                        <td>{h.oas.toFixed(2)}%</td>
+                        <td>{h.hyYield.toFixed(2)}%</td>
+                        <td>{h.y2.toFixed(2)}%</td>
+                        <td>{h.y10.toFixed(2)}%</td>
+                        <td>{(+h.vix).toFixed(1)}</td>
                         <td><span className={`pill ${h.regimeKey}`}>{h.regime.split(' / ')[0]}</span></td>
                         <td>
                           <button className="x" title="Delete" onClick={() => setHistory((all) => all.filter((x) => x.t !== h.t))}>×</button>
@@ -798,7 +804,7 @@ function SectionHead({ eyebrow, title, text, plain }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'Diary'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'Junk-bond spread', cap: 'Extra interest risky borrowers pay · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'Junk-bond total yield', cap: 'Treasury rate + spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },

@@ -667,3 +667,14 @@ button.x:hover { color: var(--bad); }
 .gl-defs dt { font-weight: 650; display: inline; }
 .gl-defs dt::after { content: ': '; }
 .gl-defs dd { display: inline; margin: 0; color: var(--ink-2); }
+.diary-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.diary-controls > button:not(.link-btn) { border: 1px solid var(--line-2); background: var(--panel); border-radius: 9px; padding: 6px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.diary-key { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.diary-key p { margin: 0 0 8px; }
+.diary-key dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 18px; font-size: 13px; }
+.diary-key dt { font-weight: 700; }
+.diary-key dd { margin: 2px 0 0; color: var(--ink-2); }
+.diary-key em { font-style: normal; color: var(--ink); }
+.diary-table { max-height: 560px; overflow: auto; }
+.diary-table thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.diary-table td.pos { color: var(--good); } .diary-table td.neg { color: var(--bad); }
