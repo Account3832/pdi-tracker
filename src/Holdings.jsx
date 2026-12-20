@@ -71,7 +71,7 @@ export default function Holdings({ data, s }) {
         ))}
       </ul>
       <p className="muted small">
-        Source: <a href={SOURCE_URL} target="_blank" rel="noreferrer">PIMCO Dynamic Income Fund annual report</a>, allocation as of {AS_OF} (% of investments at value; excludes derivatives and short positions, which PIMCO uses to manage interest-rate risk, so there are almost no Treasuries listed). The mix changes over time; PIMCO updates it in each semiannual report. Effective leverage was about 36% (CEFConnect, Nov 2026).
+        Source: <a href={SOURCE_URL} target="_blank" rel="noreferrer">PIMCO Dynamic Income Fund annual report</a>, allocation as of {AS_OF} (% of investments at value; excludes derivatives and short positions, which PIMCO uses to manage interest-rate risk, so there are almost no Treasuries listed). The mix changes over time; PIMCO updates it in each semiannual report. Effective leverage was about 36.6% (CEFConnect, Dec 18, 2026).
       </p>
     </div>
   );

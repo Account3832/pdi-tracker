@@ -6,6 +6,7 @@ import Outlook from './Outlook.jsx';
 import Turnaround from './Turnaround.jsx';
 import Holdings from './Holdings.jsx';
 import Quant from './Quant.jsx';
+import Intelligence from './Intelligence.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -22,7 +23,7 @@ function load(key, fallback) {
     const parsed = JSON.parse(raw);
     if (key === STATE_KEY) {
       // v2: leverage default moved from 40% to PDI's latest ~36%
-      if (parsed._v !== 3) { if (parsed.leverage === 40) parsed.leverage = 36; if (parsed.coverage === 94) parsed.coverage = 70; parsed._v = 3; }
+      if (parsed._v !== 4) { if (parsed.leverage === 40 || parsed.leverage === 36) parsed.leverage = 36.6; if (parsed.coverage === 94) parsed.coverage = 70; parsed._v = 4; }
       return { ...fallback, ...parsed, trends: { ...fallback.trends, ...parsed.trends }, scen: { ...fallback.scen, ...parsed.scen } };
     }
     return parsed;
@@ -369,6 +370,12 @@ export default function App() {
       </section>
 
       <main className="wrap">
+        {/* MULTI-AGENT INTELLIGENCE */}
+        <section id="intel" className="section">
+          <SectionHead eyebrow="Credit intelligence" title="What the agents found, and where they disagree" text="Fifteen specialist and helper agents investigate PDI and the credit market from different angles, challenge each other's conclusions, and a chief agent writes the briefing. Educational analysis, not advice." />
+          <Intelligence data={liveData} s={s} />
+        </section>
+
         {/* TURNAROUND */}
         <section id="turnaround" className="section">
           <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." />
@@ -651,7 +658,7 @@ export default function App() {
             <NumInput label="NAV" hint="Net asset value: what PDI's holdings are actually worth, per share." live={lv('nav')} unit="$" value={s.nav} onChange={set('nav')} min={5} max={30} step={0.01} />
             <NumInput label="Monthly distribution" hint="Cash PDI pays per share each month. Check PIMCO's site; this one is not automatic." unit="$" value={s.monthlyDist} onChange={set('monthlyDist')} min={0} max={0.5} step={0.0005} />
             <NumInput label="Distribution coverage" unit="%" value={s.coverage} onChange={set('coverage')} min={50} max={150} step={1} hint="Net investment income ÷ distributions, from PIMCO's monthly UNII report (use the fiscal-year-to-date figure). Latest: 70.4% as of Sep 30, 2026." />
-            <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.5} hint="Latest: about 36% of total managed assets (CEFConnect, Nov 2026). Check PIMCO’s monthly fact sheet." />
+            <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.1} hint="Latest: about 36.6% of total managed assets (CEFConnect, Dec 18, 2026). Check PIMCO’s monthly fact sheet." />
             <div className="two">
               <NumInput label="Hist. avg premium" hint="PDI's usual price vs NAV over the years." unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />
               <NumInput label="Hist. std dev" hint="How much that usually swings." unit="pts" value={s.histStdPrem} onChange={set('histStdPrem')} min={0.5} max={15} step={0.1} />
@@ -786,7 +793,7 @@ function SectionHead({ eyebrow, title, text }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },

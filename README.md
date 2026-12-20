@@ -69,3 +69,31 @@ spreads tightened to 310 bps and PDI up 1.5%
 ## Tuning the rules
 
 All calculations, the parser and the regime rules live in `src/engine.js` as plain functions. Thresholds (VIX levels, the 3-week OAS rule, coverage bands, discount bands) are easy to adjust there.
+
+## Multi-agent credit intelligence (Agents section)
+
+`src/agents/` holds 15 agents that each investigate PDI from one perspective, using only the data they declare:
+
+| # | Agent | Looks at |
+|---|---|---|
+| 1 | Credit market regime | HY, CCC, BB, IG, EM spreads; stress indexes; loans vs bonds |
+| 2 | Credit spread reversal | 20/60/90-day changes, percentiles, acceleration, volatility, exhaustion |
+| 3 | PDI portfolio analyst | PDI's reported allocation mapped to each segment's market data |
+| 4 | Interest rate analyst | Fed funds, SOFR, 2Y/10Y, real yields, breakevens, MOVE |
+| 5 | Mortgage credit analyst | Mortgage spread, home prices, delinquencies, agency MBS |
+| 6 | NAV and valuation | Premium/discount, z-scores, price vs NAV, moving averages, total return |
+| 7 | Distribution sustainability | Verified NII, coverage, UNII, return of capital, borrowing cost |
+| 8 | Leverage and funding | Leverage, carry, liquidity (VIX term structure, NFCI, volume) |
+| 9 | Technical reversal | RSI, MACD, 20/50/100/200-day averages, Bollinger, volume, relative strength |
+| 10 | Macro and news | Sahm rule, claims, CPI, bank stocks; Fed press releases and PDI's SEC filings |
+| 11 | Stress testing | Spread, rate, financing, default and NAV shocks |
+| Helpers | Conflict detector, Early warning, Historical patterns, Skeptic | |
+| Chief | `cio.js` | Challenge round, Credit Health and Reversal Conditions scores, alerts, history, accuracy |
+
+How it runs: (1) each agent investigates independently through a restricted, point-in-time view of the shared store (`store.js`);
+(2) in the challenge round agents dispute each other's conclusions with their own evidence and the chief rules on each challenge,
+lowering the confidence of agents whose conclusions were successfully challenged; (3) the chief combines the reports, counting
+agents that share data as one vote. `facts.js` holds figures from PIMCO reports and SEC filings, with sources and dates; update it
+after each report. `backtest.js` replays a long-history version of the reversal logic weekly since 2008 using `public/history.json`.
+
+Run `npm test` for the unit tests.

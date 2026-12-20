@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 // Measure an element's width so SVGs draw at real pixel size
 export function useWidth() {
-  const ref = useRef(null);
-  const [w, setW] = useState(600);
+  // Callback ref, so the observer follows the element even when it is replaced
+  // (e.g. a placeholder swapped for the chart once data arrives)
+  const [node, setNode] = useState(null);
+  const [w, setW] = useState(300);
   useEffect(() => {
-    if (!ref.current) return undefined;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(200, Math.round(e.contentRect.width))));
-    ro.observe(ref.current);
+    if (!node) return undefined;
+    setW(Math.max(120, Math.round(node.getBoundingClientRect().width)));
+    const ro = new ResizeObserver(([e]) => setW(Math.max(120, Math.round(e.contentRect.width))));
+    ro.observe(node);
     return () => ro.disconnect();
-  }, []);
-  return [ref, w];
+  }, [node]);
+  return [setNode, w];
 }
 
 const toT = (d) => new Date(d + 'T00:00:00Z').getTime();

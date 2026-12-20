@@ -27,6 +27,8 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - name: Unit tests (agents, no-look-ahead checks, stress math)
+        run: npm test
       - name: Fetch latest market data
         run: npm run fetch-data
         continue-on-error: true

@@ -1,27 +1,21 @@
 // ---------------------------------------------------------------------------
-// Pulls the latest market data and writes public/data.json.
-// Runs in GitHub Actions on a schedule (no API keys needed), or locally with:
-//   npm run fetch-data
+// Pulls market data and writes two files the app reads:
+//   public/data.json     recent data (about 1-5 years), loaded on every visit
+//   public/history.json  long history (2006 onward) for the backtest and the
+//                        historical-pattern agent, loaded only when needed
+// Runs in GitHub Actions on a schedule. Needs FRED_API_KEY (free) as a secret.
 //
-// Sources
-//   FRED (St. Louis Fed) CSV downloads — no key required:
-//     BAMLH0A0HYM2    ICE BofA US High Yield Index OAS (%)
-//     BAMLH0A0HYM2EY  ICE BofA US High Yield Index Effective Yield (%)
-//     DGS2 / DGS10    2Y / 10Y Treasury constant-maturity yields (%)
-//     DFF             Effective fed funds rate (%), used to read Fed expectations
-//     VIXCLS          CBOE VIX close
-//     SP500           S&P 500 index level
-//   CEFConnect pricing history for PDI market price + NAV (primary)
-//   Yahoo Finance chart API for PDI market price (fallback, price only)
-//
-// Every source is best-effort: a failed source is reported in data.json and the
-// app keeps your manual value for that input.
+// Sources: FRED (St. Louis Fed), US Treasury, Yahoo Finance chart API,
+// Federal Reserve press-release feed, SEC EDGAR filing index for PDI.
+// Every source is best-effort and range-checked. A source that fails keeps the
+// previously published data, marked as stale.
 // ---------------------------------------------------------------------------
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../public/data.json');
+const OUT_HIST = resolve(dirname(fileURLToPath(import.meta.url)), '../public/history.json');
 const LOOKBACK_DAYS = 400;
 const UA = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
@@ -55,6 +49,55 @@ const FRED = {
   emOas: 'BAMLEMCBPIOAS', // ICE BofA Emerging Markets Corporate Plus OAS
   usd: 'DTWEXBGS', // Nominal broad U.S. dollar index
   sofr: 'SOFR', // Secured Overnight Financing Rate
+  igOas: 'BAMLC0A0CM', // ICE BofA US Corporate (investment grade) OAS
+  real10: 'DFII10', // 10-year TIPS real yield
+  be10: 'T10YIE', // 10-year breakeven inflation
+  unrate: 'UNRATE', // unemployment rate (monthly)
+  claims: 'ICSA', // initial jobless claims (weekly)
+  cpi: 'CPIAUCSL', // CPI, all items (monthly)
+  sahm: 'SAHMREALTIME', // Sahm-rule recession indicator, real-time (monthly)
+};
+
+// Long history for the backtest / pattern agent (2006 onward). Daily series are
+// thinned to weekly (Friday) to keep the file small.
+const HIST_FRED = {
+  baa: 'BAA10Y', // Moody's Baa corporate yield minus 10Y Treasury (long-history credit spread)
+  vix: 'VIXCLS', y2: 'DGS2', y10: 'DGS10', ff: 'DFF',
+  stlfsi: 'STLFSI4', nfci: 'NFCI', sloos: 'DRTSCILM', delinq: 'DRBLACBS', sahm: 'SAHMREALTIME', mort30: 'MORTGAGE30US',
+};
+const HIST_START = '2006-01-01';
+
+// Plausible ranges: anything outside is treated as a data error and dropped
+const RANGES = {
+  oas: [1, 25], hyYield: [2, 30], y2: [-1, 20], y10: [-1, 20], ff: [-1, 20], vix: [5, 100], spx: [500, 50000],
+  ccc: [2, 50], bb: [0.5, 20], stlfsi: [-5, 15], nfci: [-2, 5], sloos: [-60, 100], delinq: [0, 15],
+  homePx: [50, 1000], mort30: [1, 20], mortDq: [0, 20], creDq: [0, 20], cardDq: [0, 20], consDq: [0, 20],
+  emOas: [0.5, 20], usd: [50, 200], sofr: [-1, 20], igOas: [0.3, 8], real10: [-3, 8], be10: [-1, 6],
+  unrate: [2, 20], claims: [100000, 7000000], cpi: [100, 1000], sahm: [-2, 10], baa: [0.5, 10],
+  price: [3, 60], nav: [3, 60], hyg: [30, 150], bkln: [10, 40], vix3m: [8, 90], move: [30, 300],
+};
+function validate(key, rows, log) {
+  if (!Array.isArray(rows)) return rows;
+  const r = RANGES[key];
+  const seen = new Set(), out = [];
+  let bad = 0;
+  for (const row of rows) {
+    if (!row || seen.has(row[0]) || !Number.isFinite(row[1])) { bad++; continue; }
+    if (r && (row[1] < r[0] || row[1] > r[1])) { bad++; continue; }
+    seen.add(row[0]); out.push(row);
+  }
+  out.sort((a, b) => a[0].localeCompare(b[0]));
+  if (bad) log.push(`${key}: dropped ${bad} invalid/duplicate rows`);
+  return out;
+}
+const weeklyThin = (rows) => {
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const wk = Math.floor(new Date(rows[i][0] + 'T00:00:00Z').getTime() / (7 * 864e5));
+    const nx = rows[i + 1] ? Math.floor(new Date(rows[i + 1][0] + 'T00:00:00Z').getTime() / (7 * 864e5)) : -1;
+    if (wk !== nx) out.push(rows[i]); // last observation of each week
+  }
+  return out;
 };
 
 const isoDay = (d) => d.toISOString().slice(0, 10);
@@ -66,9 +109,9 @@ async function get(url, asJson = false) {
   return asJson ? res.json() : res.text();
 }
 
-async function fred(id) {
+async function fred(id, fromOverride) {
   const LONG = ['BAMLH0A0HYM2', 'VIXCLS', 'SOFR', 'DGS2', 'BAMLH0A3HYC', 'BAMLH0A1HYBB'];
-  const from = LONG.includes(id) ? isoDay(new Date(Date.now() - 1900 * 864e5)) : ['DRTSCILM', 'DRBLACBS', 'DRSFRMACBS', 'DRCRELEXFACBS', 'DRCCLACBS', 'DRCLACBS', 'CSUSHPINSA'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
+  const from = fromOverride ? fromOverride : LONG.includes(id) ? isoDay(new Date(Date.now() - 1900 * 864e5)) : ['DRTSCILM', 'DRBLACBS', 'DRSFRMACBS', 'DRCRELEXFACBS', 'DRCCLACBS', 'DRCLACBS', 'CSUSHPINSA', 'UNRATE', 'CPIAUCSL', 'SAHMREALTIME'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
   if (FRED_KEY) {
     // Official API (free key) — most reliable from cloud servers
     const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${FRED_KEY}&file_type=json&observation_start=${from}`, true);
@@ -90,40 +133,6 @@ async function fred(id) {
   }
   if (!out.length) throw new Error('no observations');
   return out;
-}
-
-// Find the first array of objects anywhere in a JSON blob whose items have a NAV-like field
-function findPriceHistory(obj) {
-  if (Array.isArray(obj) && obj.length && typeof obj[0] === 'object' && Object.keys(obj[0]).some((k) => /nav/i.test(k))) return obj;
-  if (obj && typeof obj === 'object') {
-    for (const v of Object.values(obj)) {
-      const hit = findPriceHistory(v);
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
-
-async function cefconnect() {
-  const json = await get('https://www.cefconnect.com/api/v3/pricinghistory/PDI/6M', true);
-  const rows = findPriceHistory(json);
-  if (!rows) throw new Error('unexpected response shape');
-  const price = [];
-  const nav = [];
-  for (const r of rows) {
-    const dateRaw = r.DataDate || r.Date || r.DataDateDisplay;
-    const d = new Date(dateRaw);
-    if (Number.isNaN(d.getTime())) continue;
-    const day = isoDay(d);
-    const p = parseFloat(r.Data ?? r.Price ?? r.MarketPrice);
-    const n = parseFloat(r.NAVData ?? r.NAV ?? r.Nav);
-    if (Number.isFinite(p)) price.push([day, p]);
-    if (Number.isFinite(n)) nav.push([day, n]);
-  }
-  if (!price.length || !nav.length) throw new Error('no price/NAV rows');
-  price.sort((a, b) => a[0].localeCompare(b[0]));
-  nav.sort((a, b) => a[0].localeCompare(b[0]));
-  return { price, nav };
 }
 
 // Treasury par yields straight from the US Treasury (backup for 2Y / 10Y)
@@ -156,17 +165,18 @@ async function treasury() {
 }
 
 // The previously deployed data.json, used to carry forward any series that fails today
-async function previous() {
+async function previous(file = 'data.json') {
   const repo = process.env.GITHUB_REPOSITORY; // owner/name inside GitHub Actions
-  const url = process.env.PAGES_URL || (repo ? `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split('/')[1]}/data.json` : null);
+  const url = process.env.PAGES_URL || (repo ? `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split('/')[1]}/${file}` : null);
   if (!url) return null;
-  try { return await get(`${url}?t=${Date.now()}`, true); } catch { return null; }
+  try { return await get(`${file === 'data.json' ? url : url}?t=${Date.now()}`, true); } catch { return null; }
 }
 
 const yahooDivs = {};
 const yahooVol = {};
 async function yahooPrice(symbol = 'PDI', range = '1y') {
-  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=${range}&interval=1d&events=div`, true);
+  const q = range === 'hist' ? `period1=${Math.floor(new Date(HIST_START).getTime() / 1000)}&period2=${Math.floor(Date.now() / 1000)}` : `range=${range}`;
+  const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?${q}&interval=1d&events=div`, true);
   const divs = json?.chart?.result?.[0]?.events?.dividends;
   const vols = json?.chart?.result?.[0]?.indicators?.quote?.[0]?.volume;
   const tss = json?.chart?.result?.[0]?.timestamp;
@@ -223,29 +233,43 @@ async function main() {
     try { series[k] = await yahooPrice(sym); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; } catch { /* keep FRED error */ }
   }
 
+  // PDI price, distributions and volume (Yahoo); NAV from Yahoo's XPDIX NAV ticker.
+  // (CEFConnect's API returns an HTML block page to cloud servers, so it is no longer used.)
   try {
-    const { price, nav } = await cefconnect();
-    series.price = price;
-    series.nav = nav;
-    sources.price = { ok: true, source: 'CEFConnect', last: price.at(-1)[0] };
-    sources.nav = { ok: true, source: 'CEFConnect', last: nav.at(-1)[0] };
-  } catch (e) {
-    sources.nav = { ok: false, source: 'CEFConnect', error: String(e.message || e) };
-    // NAV fallback: Yahoo publishes closed-end fund NAVs under X<ticker>X
-    try {
-      series.nav = await yahooPrice('XPDIX', '5y');
-      sources.nav = { ok: true, source: 'Yahoo Finance (XPDIX)', last: series.nav.at(-1)[0] };
-    } catch (e3) {
-      sources.nav = { ok: false, source: 'CEFConnect / Yahoo XPDIX', error: String(e3.message || e3) };
-    }
-    try {
-      series.price = await yahooPrice('PDI', '5y');
-      if (yahooDivs.PDI) { series.pdiDiv = yahooDivs.PDI; sources.pdiDiv = { ok: true, source: 'Yahoo Finance (PDI distributions)', last: series.pdiDiv.at(-1)[0] }; }
-      sources.price = { ok: true, source: 'Yahoo Finance', last: series.price.at(-1)[0] };
-    } catch (e2) {
-      sources.price = { ok: false, source: 'CEFConnect / Yahoo Finance', error: String(e2.message || e2) };
-    }
+    series.price = await yahooPrice('PDI', '5y');
+    sources.price = { ok: true, source: 'Yahoo Finance (PDI)', last: series.price.at(-1)[0] };
+    if (yahooDivs.PDI) { series.pdiDiv = yahooDivs.PDI; sources.pdiDiv = { ok: true, source: 'Yahoo Finance (PDI distributions)', last: series.pdiDiv.at(-1)[0] }; }
+    if (yahooVol.PDI) { series.pdiVol = yahooVol.PDI; sources.pdiVol = { ok: true, source: 'Yahoo Finance (PDI volume)', last: series.pdiVol.at(-1)[0] }; }
+  } catch (e) { sources.price = { ok: false, source: 'Yahoo Finance (PDI)', error: String(e.message || e) }; }
+  try {
+    series.nav = await yahooPrice('XPDIX', '5y');
+    sources.nav = { ok: true, source: 'Yahoo Finance (XPDIX, PDI NAV)', last: series.nav.at(-1)[0] };
+  } catch (e) { sources.nav = { ok: false, source: 'Yahoo Finance (XPDIX)', error: String(e.message || e) }; }
+  for (const [k, sym, name] of [['move', '%5EMOVE', 'Yahoo ^MOVE (Treasury volatility)'], ['mbb', 'MBB', 'Yahoo MBB (agency mortgage ETF)'], ['banks', '%5EBKX', 'Yahoo ^BKX (KBW bank index)']]) {
+    try { series[k] = await yahooPrice(sym, '1y'); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; }
+    catch (e) { sources[k] = { ok: false, source: name, error: String(e.message || e) }; }
   }
+
+  // News from primary sources only: Fed press releases and PDI's SEC filings
+  const news = [];
+  try {
+    const xml = await get('https://www.federalreserve.gov/feeds/press_all.xml');
+    for (const it of xml.split('<item>').slice(1, 30)) {
+      const tag = (t) => (it.match(new RegExp(`<${t}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${t}>`)) || [])[1]?.trim();
+      const title = tag('title'), link = tag('link'), date = tag('pubDate'), cat = tag('category') || '';
+      if (!title) continue;
+      news.push({ source: 'Federal Reserve', kind: 'fact', category: cat, title, link, date: date ? isoDay(new Date(date)) : '' });
+    }
+    sources.fedNews = { ok: true, source: 'Federal Reserve press releases (RSS)', last: news[0]?.date || '' };
+  } catch (e) { sources.fedNews = { ok: false, source: 'Federal Reserve press releases (RSS)', error: String(e.message || e) }; }
+  try {
+    const j = await fetch('https://data.sec.gov/submissions/CIK0001510599.json', { headers: { 'User-Agent': 'pdi-tracker github.com/Account3832/pdi-tracker', Accept: 'application/json' }, signal: AbortSignal.timeout(20000) }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    const f = j.filings?.recent || {};
+    for (let i = 0; i < Math.min(25, f.form?.length || 0); i++) {
+      news.push({ source: 'SEC EDGAR', kind: 'fact', category: f.form[i], title: `PDI filed ${f.form[i]}${f.primaryDocDescription?.[i] ? ` (${f.primaryDocDescription[i]})` : ''}`, link: `https://www.sec.gov/Archives/edgar/data/1510599/${f.accessionNumber[i].replace(/-/g, '')}/${f.primaryDocument[i]}`, date: f.filingDate[i] });
+    }
+    sources.secFilings = { ok: true, source: 'SEC EDGAR (PDI filings)', last: f.filingDate?.[0] || '' };
+  } catch (e) { sources.secFilings = { ok: false, source: 'SEC EDGAR (PDI filings)', error: String(e.message || e) }; }
 
   // Carry forward yesterday's data for anything still missing
   const prev = await previous();
@@ -264,10 +288,37 @@ async function main() {
     return;
   }
 
-  const data = { generatedAt: new Date().toISOString(), sample: false, sources, series };
+  const vlog = [];
+  for (const k of Object.keys(series)) if (!k.startsWith('b_') && !['pdiDiv', 'hygVol', 'pdiVol'].includes(k)) series[k] = validate(k, series[k], vlog);
+  // Release dates the app needs to avoid look-ahead (FRED shows the period start, not when it was published)
+  const data = { generatedAt: new Date().toISOString(), sample: false, sources, series, news: news.length ? news : prev?.news || [], validation: vlog };
   await mkdir(dirname(OUT), { recursive: true });
   await writeFile(OUT, JSON.stringify(data));
   console.log(`Wrote ${OUT}`);
+  vlog.forEach((l) => console.log('  ! ' + l));
+
+  // ---- Long history (2006 onward) ----
+  const hist = { generatedAt: data.generatedAt, start: HIST_START, series: {}, sources: {} };
+  await Promise.all(Object.entries(HIST_FRED).map(async ([k, id]) => {
+    try {
+      let rows = validate(k, await fred(id, HIST_START), vlog);
+      if (rows.length > 2000) rows = weeklyThin(rows);
+      hist.series[k] = rows; hist.sources[k] = { ok: true, source: `FRED ${id}`, first: rows[0][0], last: rows.at(-1)[0] };
+    } catch (e) { hist.sources[k] = { ok: false, source: `FRED ${id}`, error: String(e.message || e) }; }
+  }));
+  for (const [k, sym] of [['hyg', 'HYG'], ['jnk', 'JNK'], ['pdi', 'PDI'], ['pdiNav', 'XPDIX'], ['spx', '%5EGSPC']]) {
+    try {
+      const rows = weeklyThin(await yahooPrice(sym, 'hist'));
+      hist.series[k] = rows; hist.sources[k] = { ok: true, source: `Yahoo ${decodeURIComponent(sym)}`, first: rows[0][0], last: rows.at(-1)[0] };
+      if (k === 'pdi' && yahooDivs.PDI) hist.series.pdiDiv = yahooDivs.PDI;
+      if (k === 'hyg' && yahooDivs.HYG) hist.series.hygDiv = yahooDivs.HYG;
+    } catch (e) { hist.sources[k] = { ok: false, source: `Yahoo ${sym}`, error: String(e.message || e) }; }
+    await sleep(300);
+  }
+  const prevHist = await previous('history.json');
+  for (const k of Object.keys(hist.sources)) if (!hist.sources[k].ok && prevHist?.series?.[k]) { hist.series[k] = prevHist.series[k]; hist.sources[k] = { ...hist.sources[k], ok: true, stale: true }; }
+  await writeFile(OUT_HIST, JSON.stringify(hist));
+  for (const [k, s] of Object.entries(hist.sources)) console.log(`  H ${s.ok ? '✓' : '✗'} ${k.padEnd(8)} ${s.source} ${s.ok ? `${s.first} → ${s.last} (${hist.series[k].length})` : s.error}`);
   for (const [k, v] of Object.entries(series)) if (Array.isArray(v) && v.length) console.log(`  · ${k.padEnd(10)} ${v.length} rows ${v[0][0]} → ${v.at(-1)[0]}`);
   for (const [k, s] of Object.entries(sources)) console.log(`  ${s.ok ? (s.stale ? '~' : '✓') : '✗'} ${k.padEnd(8)} ${s.source}${s.ok ? ` (last ${s.last})` : ` — ${s.error}`}`);
 }
