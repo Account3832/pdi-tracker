@@ -59,7 +59,8 @@ jobs:
             git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           fi
           [ -f ledger.json ] || exit 0
-          git add ledger.json audit.json
+          cp ../public/history.json ../public/data.json . 2>/dev/null || true
+          git add ledger.json audit.json history.json data.json 2>/dev/null || git add ledger.json audit.json
           git commit -qm "Record for $(date -u +%F)" || { echo "Nothing new to record"; exit 0; }
           git push origin HEAD:data
       - run: npm run build
