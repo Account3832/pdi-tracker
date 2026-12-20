@@ -782,7 +782,7 @@ const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['holdings'
 const METRICS = [
   { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
-  { key: 'y2', label: '2-Year Treasury', cap: 'Sets PDI’s borrowing cost', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
+  { key: 'y2', label: '2-Year Treasury', cap: 'Where markets see short rates heading', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'y10', label: '10-Year Treasury', cap: 'Long-term rate', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'vix', label: 'VIX', cap: 'Fear gauge · under 20 is calm', goodDown: true, bp: false, fmt: (v) => v.toFixed(1) },
 ];
