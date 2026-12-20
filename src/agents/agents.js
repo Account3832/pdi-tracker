@@ -324,9 +324,15 @@ export const AGENTS = [
       const uOk = v.t >= new Date(U.publishedBy + 'T00:00:00Z').getTime();
       const divs = v.rows('pdiDiv', 60);
       const last = divs.at(-1);
+      // Regular payouts only: drop specials (well above the typical amount) and rounding noise in the feed
+      const med = divs.length ? [...divs].map((x) => x.v).sort((a, z) => a - z)[Math.floor(divs.length / 2)] : null;
+      const regular = divs.filter((x) => x.v <= med * 1.5);
+      const specials = divs.filter((x) => x.v > med * 1.5);
       let changed = null;
-      for (let i = divs.length - 1; i > 0; i--) if (Math.abs(divs[i].v - divs[i - 1].v) > 0.0005) { changed = { from: divs[i - 1].v, to: divs[i].v, d: divs[i].d }; break; }
-      b.step('Has the payout changed?', last ? `Last paid $${last.v.toFixed(4)} (ex-date ${last.d}). ${changed ? `Last change: $${changed.from.toFixed(4)} → $${changed.to.toFixed(4)} on ${changed.d}.` : `No change in the last ${divs.length} payouts.`}` : 'Distribution history unavailable.', changed && changed.to < changed.from ? -1 : 0);
+      for (let i = regular.length - 1; i > 0; i--) if (Math.abs(regular[i].v - regular[i - 1].v) > 0.002) { changed = { from: regular[i - 1].v, to: regular[i].v, d: regular[i].d }; break; }
+      const declared = ctx.state?.monthlyDist;
+      const shown = last && declared && Math.abs(last.v - declared) < 0.002 ? declared : last?.v;
+      b.step('Has the payout changed?', last ? `Last regular payout $${shown.toFixed(4)} (ex-date ${longDate(last.d)}). ${changed ? `Last change: $${changed.from.toFixed(4)} → $${changed.to.toFixed(4)} on ${longDate(changed.d)}.` : `No change across the last ${regular.length} regular payouts.`}${specials.length ? ` Plus ${specials.length} special distribution${specials.length > 1 ? 's' : ''} (latest ${longDate(specials.at(-1).d)}), not counted as a change.` : ''}` : 'Distribution history unavailable.', changed && changed.to < changed.from ? -1 : 0);
       const fyCov = (F.nii / F.totalDist) * 100;
       b.step('Is the payout earned? (verified annual figures)', `Fiscal year to June 30, 2026: net investment income $${F.nii.toFixed(2)} vs $${F.totalDist.toFixed(2)} paid = ${fyCov.toFixed(1)}% covered (prior year ${((F.niiPrior / F.totalDist) * 100).toFixed(1)}%). $${F.roc.toFixed(2)} a share (${((F.roc / F.totalDist) * 100).toFixed(0)}%) was tax-basis return of capital, up from $${F.rocPrior.toFixed(2)}.`, fyCov < 90 ? -1 : 0);
       const uAge = daysSince(U.asOf, v.t);
@@ -347,7 +353,7 @@ export const AGENTS = [
       Object.assign(b.r.ev, { coverage: cov, fyCov, roc: F.roc, uAge, cutRisk: cov < 85, perShare100, changed });
       return b.done({
         score, reversal: direction > 0 ? 0.5 : 0.1, direction,
-        headline: `The payout is not fully earned: verified coverage is about ${cov.toFixed(0)}% (${uOk ? `fiscal-year-to-date, ${longDate(U.asOf)}` : `fiscal year to ${longDate(F.asOf)}`}) and ${((F.roc / F.totalDist) * 100).toFixed(0)}% of last year’s distributions were return of capital. PIMCO has not cut it${changed ? ` since ${changed.d}` : ''}, but a shortfall this size, if it persists, raises the risk of a cut. Not confirmed: no newer verified figure is loaded.`,
+        headline: `The payout is not fully earned: verified coverage is about ${cov.toFixed(0)}% (${uOk ? `fiscal-year-to-date, ${longDate(U.asOf)}` : `fiscal year to ${longDate(F.asOf)}`}) and ${((F.roc / F.totalDist) * 100).toFixed(0)}% of last year’s distributions were return of capital. PIMCO has not cut the regular payout${changed ? ` since ${longDate(changed.d)}` : ' in the available history'}, but a shortfall this size, if it persists, raises the risk of a cut. Not confirmed: no newer verified figure is loaded.`,
       });
     },
   },

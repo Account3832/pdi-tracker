@@ -34,6 +34,7 @@ jobs:
         continue-on-error: true
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

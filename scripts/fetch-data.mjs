@@ -262,8 +262,10 @@ async function main() {
     }
     sources.fedNews = { ok: true, source: 'Federal Reserve press releases (RSS)', last: news[0]?.date || '' };
   } catch (e) { sources.fedNews = { ok: false, source: 'Federal Reserve press releases (RSS)', error: String(e.message || e) }; }
-  try {
-    const j = await fetch('https://data.sec.gov/submissions/CIK0001510599.json', { headers: { 'User-Agent': 'pdi-tracker github.com/Account3832/pdi-tracker', Accept: 'application/json' }, signal: AbortSignal.timeout(20000) }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+  // SEC requires a contact email in the User-Agent. Set a SEC_CONTACT secret (your email) to enable this.
+  if (!process.env.SEC_CONTACT) sources.secFilings = { ok: false, source: 'SEC EDGAR (PDI filings)', error: 'skipped: add a SEC_CONTACT secret (your email) to enable' };
+  else try {
+    const j = await fetch('https://data.sec.gov/submissions/CIK0001510599.json', { headers: { 'User-Agent': `pdi-tracker ${process.env.SEC_CONTACT}`, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
     const f = j.filings?.recent || {};
     for (let i = 0; i < Math.min(25, f.form?.length || 0); i++) {
       news.push({ source: 'SEC EDGAR', kind: 'fact', category: f.form[i], title: `PDI filed ${f.form[i]}${f.primaryDocDescription?.[i] ? ` (${f.primaryDocDescription[i]})` : ''}`, link: `https://www.sec.gov/Archives/edgar/data/1510599/${f.accessionNumber[i].replace(/-/g, '')}/${f.primaryDocument[i]}`, date: f.filingDate[i] });

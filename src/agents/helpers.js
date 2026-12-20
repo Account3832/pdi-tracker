@@ -4,7 +4,7 @@
 // (each on its own data), and the Conflict Detector and Skeptic also play a
 // big part in the challenge round.
 // ---------------------------------------------------------------------------
-import { clamp, mean, std, bp, pc } from './lib.js';
+import { clamp, mean, std, bp, pc, longDate } from './lib.js';
 import { DAY, idxAt } from './store.js';
 
 const sgn = (x, th) => (x == null ? 0 : x > th ? 1 : x < -th ? -1 : 0);
@@ -208,13 +208,13 @@ export const HELPERS = [
       const fw = A.analogs.map((a) => a.hyg26).filter((x) => x != null);
       const med = fw.length ? [...fw].sort((a, z) => a - z)[Math.floor(fw.length / 2)] : null;
       const pos = fw.filter((x) => x > 0).length;
-      b.step('When did conditions last look like this?', A.analogs.map((a) => `${a.date} (similarity ${a.similarity})`).join(', ') + '.', 0);
+      b.step('When did conditions last look like this?', A.analogs.map((a) => `${longDate(a.date)} (similarity ${a.similarity})`).join('; ') + '.', 0);
       b.step('What happened next?', fw.length ? `Junk bonds (HYG, price only) were ${pos} of ${fw.length} times higher 6 months later; median ${pc(med)}.` : 'Outcomes unavailable.', sgn(med, 1));
       const best = A.episodes.filter((e) => e.available).sort((a, z) => z.similarity - a.similarity)[0];
-      if (best) b.step('How close are we to a past crisis bottom?', `Closest named bottom: ${best.name} (${best.trough}), similarity ${best.similarity}/100. ${best.similarity >= 60 ? 'Conditions resemble a crisis low.' : 'Conditions do not resemble a crisis low.'}`, 0);
+      if (best) b.step('How close are we to a past crisis bottom?', `Closest named bottom: ${best.name} (${longDate(best.trough)}), similarity ${best.similarity}/100. ${best.similarity >= 60 ? 'Conditions resemble a crisis low.' : 'Conditions do not resemble a crisis low.'}`, 0);
       b.est('Similarity is a distance measure across 8 indicators, not a probability. PDI only exists since May 2012, so 2008 and 2011 are judged on junk-bond ETFs and spreads.', 0);
       Object.assign(b.r.ev, { median: med, pos, n: fw.length, closest: best });
-      return b.done({ score: null, reversal: fw.length ? clamp(pos / fw.length * 0.8 + (best?.similarity >= 60 ? 0.2 : 0), 0, 1) : null, direction: sgn(med, 2), pattern: A, headline: `Today looks most like ${A.analogs.slice(0, 3).map((a) => a.date).join(', ')}. After those dates junk bonds were higher 6 months later ${pos} of ${fw.length} times (median ${pc(med)}).${best ? ` Closest crisis bottom: ${best.name}, similarity ${best.similarity}/100.` : ''}` });
+      return b.done({ score: null, reversal: fw.length ? clamp(pos / fw.length * 0.8 + (best?.similarity >= 60 ? 0.2 : 0), 0, 1) : null, direction: sgn(med, 2), pattern: A, headline: `Today looks most like ${A.analogs.slice(0, 3).map((a) => longDate(a.date)).join('; ')}. After those dates junk bonds were higher 6 months later ${pos} of ${fw.length} times (median ${pc(med)}).${best ? ` Closest crisis bottom: ${best.name}, similarity ${best.similarity}/100.` : ''}` });
     },
   },
 

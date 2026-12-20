@@ -85,7 +85,7 @@ const RULES = [
   (R) => {
     const c = R.conflicts; if (!c?.ev.conflicts?.length) return null;
     const map = { 'PDI price vs junk-bond spreads': ['technical', 'valuation'], 'PDI NAV vs junk-bond spreads': ['portfolio'], 'Stocks vs credit': ['macro'], 'Junk vs investment grade': ['credit'], 'PDI price vs NAV': ['valuation'] };
-    return c.ev.conflicts.flatMap((x) => (map[x.name] || []).filter((id) => R[id]).map((id) => ({ from: 'conflicts', to: id, strength: 0.35, claim: R[id].headline.split('.')[0], objection: x.text })));
+    return c.ev.conflicts.flatMap((x) => (map[x.name] || []).filter((id) => R[id]).map((id) => ({ from: 'conflicts', to: id, strength: 0.35, claim: firstSentence(R[id].headline).replace(/\.$/, ''), objection: x.text })));
   },
   (R) => {
     const m = R.macro, c = R.credit; if (!m || !c) return null;
@@ -185,14 +185,14 @@ function agreement(R) {
 function narrative(R, sc, ag) {
   const c = R.credit, p = R.portfolio, l = R.leverage, s = R.skeptic, d = R.distribution, r = R.rates;
   const out = [];
-  if (c) out.push(c.headline.split(' Phase:')[0]);
+  if (c) out.push(c.headline.split(' Phase:')[0].trim());
   if (r && Math.abs(r.ev.d10 ?? 0) >= 0.15) out.push(`Treasury yields are ${r.ev.d10 > 0 ? 'rising' : 'falling'} (10Y ${bp(r.ev.d10)}), ${r.ev.kind?.startsWith('bear') ? 'which hurts bond values' : 'which affects NAV through duration'}.`);
   if (p) {
     const corp = FUND_FACTS.allocation.slices.corporate + FUND_FACTS.allocation.slices.preferred;
     if (c?.ev.conc === 'low-quality') out.push(`PDI’s direct exposure to that segment looks limited: about ${corp.toFixed(0)}% of holdings are corporate bonds and preferreds, according to its latest available holdings (${longDate(FUND_FACTS.allocation.asOf)}).`);
     else out.push(p.headline);
   }
-  if (l) out.push(l.ev.liquidityScore < 40 ? `Leverage (${(l.ev.L * 100).toFixed(0)}%) could amplify the damage while liquidity is tight.` : `Leverage (${(l.ev.L * 100).toFixed(0)}%) magnifies moves about ${l.ev.m.toFixed(2)}×, but funding markets look orderly.`);
+  if (l) out.push(l.ev.liquidityScore < 40 ? `Leverage (${(l.ev.L * 100).toFixed(1)}%) could amplify the damage while liquidity is tight.` : `Leverage (${(l.ev.L * 100).toFixed(1)}%) magnifies moves about ${l.ev.m.toFixed(2)}×, but funding markets look orderly.`);
   if (s) out.push(s.headline);
   let verdict;
   const deteriorating = (c?.direction ?? 0) < 0 || ag.dn > ag.up + 2;
@@ -262,6 +262,8 @@ function slim(r) {
   return { date: r.date, t: r.t, health: r.health, reversal: r.reversal, confidence: r.confidence, dirs: Object.fromEntries(Object.values(r.agents).map((a) => [a.id, a.direction])), scoresBy: Object.fromEntries(Object.values(r.agents).map((a) => [a.id, a.score])), headlines: Object.fromEntries(Object.values(r.agents).map((a) => [a.id, a.headline])), ev: { credit: r.agents.credit?.ev, valuation: r.agents.valuation?.ev, leverage: r.agents.leverage?.ev } };
 }
 
+const firstSentence = (s) => (s.match(/^.*?[.!?](?=\s|$)/) || [s])[0];
+
 export function changesSince(now, prev) {
   if (!prev) return [];
   const out = [];
@@ -271,7 +273,7 @@ export function changesSince(now, prev) {
     const p = prev.dirs?.[a.id];
     if (p == null || p === a.direction) continue;
     const w = (d) => (d > 0 ? 'improving' : d < 0 ? 'deteriorating' : 'stable/mixed');
-    out.push({ text: `${a.short}: changed from ${w(p)} to ${w(a.direction)}. ${a.headline.split('.')[0]}.`, sign: Math.sign(a.direction - p) });
+    out.push({ text: `${a.short}: changed from ${w(p)} to ${w(a.direction)}. ${firstSentence(a.headline)}`, sign: Math.sign(a.direction - p) });
   }
   return out;
 }
@@ -290,7 +292,7 @@ function alerts(store, now, daily, ctx) {
   if (v.n20 != null && v.n20 < -3 && (v.n60 ?? 0) < -6) push({ level: 'warning', dir: -1, title: 'NAV deterioration is accelerating', what: `NAV ${pc(v.n20)} in 4 weeks, ${pc(v.n60)} in 3 months (payouts account for about 1.5% a month).`, why: 'Falling NAV erodes the asset base that earns the payout.', data: 'Yahoo XPDIX (PDI NAV)', confirmed: held((d) => (d.ev.valuation?.n20 ?? 0) < -3) });
   if (v.zAll != null && Math.abs(v.zAll) >= 2) push({ level: v.zAll < 0 ? 'info' : 'warning', dir: v.zAll < 0 ? 1 : -1, title: `PDI’s ${v.prem < 0 ? 'discount' : 'premium'} is unusual`, what: `${v.prem < 0 ? 'Discount' : 'Premium'} ${Math.abs(v.prem).toFixed(1)}%, ${Math.abs(v.zAll).toFixed(1)} standard deviations from its ~3-year average.`, why: v.zAll < 0 ? 'Deep discounts have often preceded better returns, unless the payout is cut.' : 'Rich premiums tend to shrink, which hurts the price even if NAV holds.', data: 'PDI price and NAV (Yahoo)', confirmed: held((d) => Math.abs(d.ev.valuation?.zAll ?? 0) >= 2) });
   const dist = A.distribution?.ev;
-  if (dist && dist.coverage < 85) push({ level: 'warning', dir: -1, title: 'Distribution coverage is weak', what: `Verified coverage about ${dist.coverage.toFixed(0)}% (fiscal-year-to-date, ${FUND_FACTS.unii.asOf}); FY2026 return of capital $${dist.roc.toFixed(2)} a share.`, why: 'Persistent shortfalls draw down NAV and raise the risk of a distribution cut.', data: 'PIMCO UNII report; N-CSR', confirmed: true });
+  if (dist && dist.coverage < 85) push({ level: 'warning', dir: -1, title: 'Distribution coverage is weak', what: `Verified coverage about ${dist.coverage.toFixed(0)}% (fiscal-year-to-date, ${longDate(FUND_FACTS.unii.asOf)}); FY2026 return of capital $${dist.roc.toFixed(2)} a share.`, why: 'Persistent shortfalls draw down NAV and raise the risk of a distribution cut.', data: 'PIMCO UNII report; N-CSR', confirmed: true });
   const lev = A.leverage?.ev;
   if (lev && (lev.L >= 0.4 || ((lev.vix ?? 0) > 30 && lev.L > 0.33) || lev.liquidityScore < 35)) push({ level: 'warning', dir: -1, title: 'Leverage risk is rising', what: `Leverage ${(lev.L * 100).toFixed(1)}%, liquidity score ${lev.liquidityScore}/100${lev.vix ? `, VIX ${lev.vix.toFixed(1)}` : ''}.`, why: 'In stressed markets, leveraged funds may have to sell assets at bad prices.', data: 'Leverage input; VIX; NFCI', confirmed: held((d) => (d.ev.leverage?.liquidityScore ?? 100) < 40) });
   const strongClusters = now.clusters.filter((c2) => c2.value >= 0.6).map((c2) => c2.cluster);

@@ -164,10 +164,12 @@ export function backtest(H, { from = '2008-01-04' } = {}) {
     if (!idx.length) return { ...e, available: false };
     const ti = idx.reduce((m, i) => (hyTR[i] < hyTR[m] ? i : m), idx[0]);
     const sig = events.find((x) => x.type === 'reversal' && x.i >= idx[0] && x.i <= ti + 26);
+    const after = events.find((x) => x.type === 'reversal' && x.i >= ti && x.i <= ti + 26);
     const det = events.find((x) => x.type === 'deterioration' && x.i >= idx[0] - 8 && x.i <= ti);
     const peakBefore = Math.max(...idx.filter((i) => i <= ti).map((i) => hyTR[i]));
     return {
       ...e, available: true, trough: iso(grid[ti]), drawdown: (hyTR[ti] / peakBefore - 1) * 100,
+      afterSignal: after ? iso(after.t) : null, afterLag: after ? after.i - ti : null,
       signal: sig ? iso(sig.t) : null, leadWeeks: sig ? ti - sig.i : null,
       ddAfter: sig ? minAfter(hyTR, sig.i, 26) : null, fwd26: sig ? fwd(hyTR, sig.i, 26) : null, fwd52: sig ? fwd(hyTR, sig.i, 52) : null,
       pdiFwd52: sig && pdiTR[sig.i] != null ? fwd(pdiTR, sig.i, 52) : null,
