@@ -127,7 +127,8 @@ function glossString(str, seen, keyBase) {
   }
   if (!out.length) return str;
   if (last < str.length) out.push(str.slice(last));
-  return out;
+  // One wrapper span keeps the sentence together inside flex/grid layouts
+  return <span key={keyBase} className="gl-run">{out}</span>;
 }
 
 function walk(node, seen, key = 'g') {

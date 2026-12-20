@@ -337,7 +337,7 @@ function AppInner() {
               {r.checks.slice(0, 4).map((c) => (
                 <li key={c.label} className={c.status}>
                   <span className="ic">{c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : '!'}</span>
-                  {c.label}
+                  <span>{c.label}</span>
                 </li>
               ))}
             </ul>
