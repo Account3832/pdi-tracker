@@ -9,7 +9,8 @@ export const DEFAULT_STATE = {
   nav: 18.85,
   monthlyDist: 0.2205,
   coverage: 94, // distribution coverage ratio, % (net investment income / distribution)
-  leverage: 40, // effective leverage as % of total managed assets
+  leverage: 36, // effective leverage as % of total managed assets (CEFConnect: 35.88%, Nov 2026)
+  sofr: null, // filled from the data feed; PDI's reverse-repo borrowing resets off SOFR
   histMeanPrem: 4.0, // long-run average premium/discount, %
   histStdPrem: 6.0, // long-run std dev of premium/discount, % pts
 
@@ -64,7 +65,9 @@ export function derive(s) {
   const distYieldNav = s.nav > 0 ? (annualDist / s.nav) * 100 : 0;
   const curveBps = (s.y10 - s.y2) * 100;
   const hyTsyComponent = s.hyYield - s.oas;
-  const fundingCost = s.y2 + s.repoSpread;
+  const fundingBase = Number.isFinite(s.sofr) ? s.sofr : s.y2;
+  const fundingBaseLabel = Number.isFinite(s.sofr) ? 'SOFR' : '2Y';
+  const fundingCost = fundingBase + s.repoSpread;
   const carrySpread = s.hyYield - fundingCost; // what borrowed money earns over its cost
   const lev = Math.min(Math.max(s.leverage, 0), 80) / 100;
   const equityMultiplier = 1 / (1 - lev);
@@ -90,7 +93,7 @@ export function derive(s) {
 
   return {
     premium, z, annualDist, distYieldPrice, distYieldNav, curveBps, curveShape,
-    hyTsyComponent, fundingCost, carrySpread, lev, equityMultiplier,
+    hyTsyComponent, fundingBase, fundingBaseLabel, fundingCost, carrySpread, lev, equityMultiplier,
     discountSignal, zSignal,
   };
 }
@@ -436,6 +439,7 @@ export function autoFromData(data, state) {
     ['y2', '2Y Treasury', (v) => `${v.toFixed(2)}%`],
     ['y10', '10Y Treasury', (v) => `${v.toFixed(2)}%`],
     ['vix', 'VIX', (v) => v.toFixed(1)],
+    ['sofr', 'SOFR (borrowing base)', (v) => `${v.toFixed(2)}%`],
   ];
   for (const [key, label, fmt] of levels) {
     const o = lastObs(s[key]);

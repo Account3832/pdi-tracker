@@ -3,6 +3,7 @@ import WhatIf from './WhatIf.jsx';
 import { LineChart, Sparkline } from './Charts.jsx';
 import Outlook from './Outlook.jsx';
 import Turnaround from './Turnaround.jsx';
+import Holdings from './Holdings.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -18,6 +19,8 @@ function load(key, fallback) {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     if (key === STATE_KEY) {
+      // v2: leverage default moved from 40% to PDI's latest ~36%
+      if (parsed._v !== 2) { if (parsed.leverage === 40) parsed.leverage = 36; parsed._v = 2; }
       return { ...fallback, ...parsed, trends: { ...fallback.trends, ...parsed.trends }, scen: { ...fallback.scen, ...parsed.scen } };
     }
     return parsed;
@@ -254,7 +257,7 @@ export default function App() {
         <div className="nav-inner">
           <a href="#overview" className="brand">
             <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-            PDI Monitor
+            PDI Tracker
           </a>
           <div className="nav-links">
             {NAV.map(([id, l]) => <a key={id} href={`#${id}`}>{l}</a>)}
@@ -370,6 +373,12 @@ export default function App() {
           <Turnaround data={liveData} s={s} d={d} />
         </section>
 
+        {/* HOLDINGS */}
+        <section id="holdings" className="section">
+          <SectionHead eyebrow="Holdings" title="What PDI owns, and how each part is doing" text="Every slice of the fund is matched to the signals that track it, so you can see which parts are healing and which are still under pressure." />
+          <Holdings data={liveData} s={s} />
+        </section>
+
         {/* OUTLOOK */}
         <section id="outlook" className="section">
           <SectionHead eyebrow="Outlook" title="Where could PDI's price be in 1, 3, 6 and 12 months?" text="A range of plausible prices, not a single prediction. Nobody can know the future price; this shows how wide the possibilities are, based on how PDI has actually moved." />
@@ -426,8 +435,8 @@ export default function App() {
             <div className="mech">
               <h3><span className="num-tag">1</span> 2-Year Treasury → PDI leverage &amp; financing</h3>
               <p>
-                The 2Y yield is the market's best guess of the Fed's path over the next two years, and PDI's reverse-repo
-                borrowing reprices off short rates. At a 2Y of <b>{s.y2.toFixed(2)}%</b> plus an assumed{' '}
+                PDI borrows mostly through reverse-repo agreements that reset off SOFR, the overnight lending rate; the 2Y
+                shows where markets think short rates are heading. At a {d.fundingBaseLabel} of <b>{d.fundingBase.toFixed(2)}%</b> plus an assumed{' '}
                 <b>{s.repoSpread.toFixed(2)}%</b> funding spread, borrowed money costs roughly <b>{d.fundingCost.toFixed(2)}%</b>{' '}
                 against an HY yield of <b>{s.hyYield.toFixed(2)}%</b>, a carry of <b>{d.carrySpread.toFixed(2)} pts</b> on the{' '}
                 ~{s.leverage}% of assets that are borrowed.
@@ -634,7 +643,7 @@ export default function App() {
             <NumInput label="NAV" hint="Net asset value: what PDI's holdings are actually worth, per share." live={lv('nav')} unit="$" value={s.nav} onChange={set('nav')} min={5} max={30} step={0.01} />
             <NumInput label="Monthly distribution" hint="Cash PDI pays per share each month. Check PIMCO's site; this one is not automatic." unit="$" value={s.monthlyDist} onChange={set('monthlyDist')} min={0} max={0.5} step={0.0005} />
             <NumInput label="Distribution coverage" unit="%" value={s.coverage} onChange={set('coverage')} min={50} max={150} step={1} hint="Net investment income ÷ distributions (from PIMCO's monthly UNII report)." />
-            <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.5} hint="PDI has typically run roughly 37–42% of total managed assets." />
+            <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.5} hint="Latest: about 36% of total managed assets (CEFConnect, Nov 2026). Check PIMCO’s monthly fact sheet." />
             <div className="two">
               <NumInput label="Hist. avg premium" hint="PDI's usual price vs NAV over the years." unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />
               <NumInput label="Hist. std dev" hint="How much that usually swings." unit="pts" value={s.histStdPrem} onChange={set('histStdPrem')} min={0.5} max={15} step={0.1} />
@@ -663,7 +672,7 @@ export default function App() {
               </div>
             </div>
             <NumInput label="VIX" live={lv('vix')} unit="" value={s.vix} onChange={set('vix')} min={9} max={60} step={0.5} hint="Used to tell a healthy rate pullback from a flight-to-safety drop." />
-            <NumInput label="Funding spread over 2Y (assumption)" unit="%" value={s.repoSpread} onChange={set('repoSpread')} min={0} max={2} step={0.05} />
+            <NumInput label="Funding spread over SOFR (assumption)" unit="%" value={s.repoSpread} onChange={set('repoSpread')} min={0} max={2} step={0.05} />
           </Card>
 
           <Card kicker="Inputs" title="Multi-week trend direction (2–4+ weeks)" intro="Which way each number has been heading over the last month. Green buttons are good for PDI, red are bad.">
@@ -769,7 +778,7 @@ function SectionHead({ eyebrow, title, text }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['turnaround', 'Turnaround'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'History'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'HY OAS', cap: 'Credit spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'HY effective yield', cap: 'Total junk-bond yield', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
@@ -808,7 +817,12 @@ const GLOSSARY = [
   ['Regime', 'This tool\'s overall label for conditions: Bearish (worsening), Mixed (unclear) or Constructive (improving).'],
 ];
 
-const SOURCE_NAMES = { oas: 'HY OAS', hyYield: 'HY yield', y2: '2Y', y10: '10Y', ff: 'Fed funds', vix: 'VIX', spx: 'S&P 500', price: 'PDI price', nav: 'PDI NAV' };
+const SOURCE_NAMES = {
+  oas: 'HY OAS', hyYield: 'HY yield', y2: '2Y', y10: '10Y', ff: 'Fed funds', vix: 'VIX', spx: 'S&P 500', price: 'PDI price', nav: 'PDI NAV',
+  ccc: 'CCC spread', bb: 'BB spread', stlfsi: 'St. Louis stress', nfci: 'Chicago conditions', sloos: 'Bank lending', delinq: 'Business delinquencies',
+  hyg: 'HYG', vix3m: 'VIX3M', bkln: 'BKLN loans', homePx: 'Home prices', mort30: 'Mortgage rate', mortDq: 'Mortgage delinquencies',
+  creDq: 'CRE delinquencies', cardDq: 'Card delinquencies', consDq: 'Consumer delinquencies', emOas: 'EM spread', usd: 'U.S. dollar', sofr: 'SOFR',
+};
 
 // Compare the newest snapshot to the oldest one at least 14 days earlier
 function buildTrendHints(history) {

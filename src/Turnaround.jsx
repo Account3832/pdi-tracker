@@ -106,7 +106,7 @@ export default function Turnaround({ data, s, d }) {
   if (!r) return <div className="panel pad"><div className="chart-empty">The turnaround score appears once the data feed has loaded.</div></div>;
   const zc = ZC[r.zone.key] || '#9aa5b4';
   const delta = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}`);
-  const groupOrder = ['leading', 'coincident', 'lagging'];
+  const groupOrder = ['leading', 'coincident', 'lagging', 'beyond'];
 
   return (
     <div className="turn">

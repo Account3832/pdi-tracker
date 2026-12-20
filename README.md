@@ -1,4 +1,4 @@
-# PDI Turnaround & Intermarket Monitor
+# PDI Tracker
 
 A credit-market and PIMCO Dynamic Income Fund (PDI) regime tracker. Enter (or paste) current readings for PDI price/NAV, ICE BofA HY OAS and effective yield, 2Y/10Y Treasuries, Fed expectations, VIX and multi-week trend directions, and the app:
 

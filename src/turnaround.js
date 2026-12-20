@@ -21,10 +21,13 @@ function idxAt(ser, t) {
   }
   return ans;
 }
-function prep(ser) {
+// lagDays: how long after its date an observation is actually published,
+// so the daily history only uses data that was known on each day
+function prep(ser, lagDays = 0) {
   if (!ser || !ser.length) return null;
-  return ser.map(([d, v]) => ({ d, v, _t: T(d) }));
+  return ser.map(([d, v]) => ({ d, v, _t: T(d) + lagDays * DAY }));
 }
+const LAGS = { sloos: 40, delinq: 135, mortDq: 135, creDq: 135, cardDq: 135, consDq: 135, homePx: 90, stlfsi: 3, nfci: 5 };
 function at(ser, t, maxAgeDays = 10) {
   if (!ser) return null;
   const i = idxAt(ser, t);
@@ -56,7 +59,7 @@ const sgn = (x, dp = 2) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toF
 // ---------------------------------------------------------------------------
 export const SIGNALS = [
   {
-    key: 'oasMomentum', group: 'leading', weight: 2,
+    key: 'oasMomentum', slice: 'corp', group: 'leading', weight: 2,
     name: 'Junk-bond spreads: direction',
     plain: 'Is the extra yield on junk bonds falling (lenders calmer) or rising (more fear)? Spreads usually turn before defaults do.',
     eval(t, S) {
@@ -71,7 +74,7 @@ export const SIGNALS = [
     },
   },
   {
-    key: 'oasPeak', group: 'leading', weight: 2,
+    key: 'oasPeak', slice: 'corp', group: 'leading', weight: 2,
     name: 'Junk-bond spreads: peak passed?',
     plain: 'Has the spread already hit a high and backed off for a few weeks? A peak followed by lower highs is the classic early-turn pattern.',
     eval(t, S) {
@@ -86,7 +89,7 @@ export const SIGNALS = [
     },
   },
   {
-    key: 'quality', group: 'leading', weight: 2,
+    key: 'quality', slice: 'corp', group: 'leading', weight: 2,
     name: 'Riskiest vs. safer junk (CCC vs. BB)',
     plain: 'When the weakest bonds (CCC) stop falling faster than the stronger ones (BB), panic is easing.',
     eval(t, S) {
@@ -180,7 +183,7 @@ export const SIGNALS = [
     },
   },
   {
-    key: 'demand', group: 'coincident', weight: 1,
+    key: 'demand', slice: 'corp', group: 'coincident', weight: 1,
     name: 'Demand for junk bonds (HYG fund)',
     plain: "Stand-in for fund flows and new issuance, which aren't free. When the biggest junk-bond ETF trades above its 50-day average and rising, buyers are back.",
     eval(t, S) {
@@ -214,7 +217,7 @@ export const SIGNALS = [
     },
   },
   {
-    key: 'distress', group: 'lagging', weight: 0.75,
+    key: 'distress', slice: 'corp', group: 'lagging', weight: 0.75,
     name: 'Distress (CCC spreads, 3 months)',
     plain: "Stand-in for the share of distressed bonds. These confirm a turn after it starts, rather than predict it.",
     eval(t, S) {
@@ -225,7 +228,7 @@ export const SIGNALS = [
     },
   },
   {
-    key: 'defaults', group: 'lagging', weight: 0.75,
+    key: 'defaults', slice: 'loans', group: 'lagging', weight: 0.75,
     name: 'Business loan delinquencies',
     plain: 'Stand-in for default rates. Defaults peak after spreads do, so this confirms rather than predicts.',
     eval(t, S) {
@@ -239,10 +242,117 @@ export const SIGNALS = [
   },
 ];
 
+// Latest quarterly reading vs the one before it
+function qoq(ser, t) {
+  const now = at(ser, t, 200);
+  if (!now) return null;
+  const prev = ago(ser, now._t, 80, 120);
+  return prev ? { now, prev, ch: now.v - prev.v } : null;
+}
+
+// Signals for the rest of PDI's portfolio (mortgages, real estate, consumer, EM, loans)
+SIGNALS.push(
+  {
+    key: 'homePrices', group: 'beyond', weight: 1, slice: 'mbs',
+    name: 'Home prices (Case-Shiller)',
+    plain: "PDI's biggest holding is home-loan bonds without a government guarantee. Rising home prices protect those loans.",
+    eval(t, S) {
+      const now = at(S.homePx, t, 75);
+      if (!now) return null;
+      const y = ago(S.homePx, now._t, 365, 40), p = ago(S.homePx, now._t, 91, 40), py = p && ago(S.homePx, p._t, 365, 40);
+      if (!y || !p || !py) return null;
+      const yoy = (now.v / y.v - 1) * 100, yoyPrev = (p.v / py.v - 1) * 100;
+      let state = 0;
+      if (yoy > 0 && yoy >= yoyPrev - 0.1) state = 1;
+      else if (yoy < 0 || yoy < yoyPrev - 1) state = -1;
+      return { state, reading: `${sgn(yoy, 1)}% vs a year ago (3 mo ago: ${sgn(yoyPrev, 1)}%)`, detail: state > 0 ? 'Home prices are rising, which cushions mortgage credit.' : state < 0 ? 'Home price growth is falling fast or prices are dropping.' : 'Home price growth is slowing gently.' };
+    },
+  },
+  {
+    key: 'mortRates', group: 'beyond', weight: 0.75, slice: 'mbs',
+    name: '30-year mortgage rate',
+    plain: 'Lower mortgage rates help borrowers refinance and support housing, which helps mortgage bonds.',
+    eval(t, S) {
+      const now = at(S.mort30, t, 14), was = ago(S.mort30, t, 56, 14);
+      if (!now || !was) return null;
+      const ch = now.v - was.v;
+      return { state: ch < -0.15 ? 1 : ch > 0.15 ? -1 : 0, reading: `${now.v.toFixed(2)}% (${bp(ch)} in 8 wks)`, detail: ch < -0.15 ? 'Mortgage rates are falling.' : ch > 0.15 ? 'Mortgage rates are rising.' : 'Mortgage rates are steady.' };
+    },
+  },
+  {
+    key: 'mortDelinq', group: 'beyond', weight: 1, slice: 'mbs',
+    name: 'Home mortgage delinquencies',
+    plain: 'Share of home loans behind on payments. Rising late payments hurt mortgage bonds directly.',
+    eval(t, S) {
+      const q = qoq(S.mortDq, t);
+      if (!q) return null;
+      return { state: q.ch < -0.03 ? 1 : q.ch > 0.05 ? -1 : 0, reading: `${q.now.v.toFixed(2)}% (${sgn(q.ch)} vs prior qtr)`, detail: q.ch < -0.03 ? 'Fewer homeowners are behind on payments.' : q.ch > 0.05 ? 'More homeowners are falling behind.' : 'Mortgage late payments are steady.' };
+    },
+  },
+  {
+    key: 'creDelinq', group: 'beyond', weight: 0.75, slice: 'cre',
+    name: 'Commercial real estate delinquencies',
+    plain: 'Late payments on office, retail and apartment loans. Commercial real estate was one of PDI’s top contributors last year.',
+    eval(t, S) {
+      const q = qoq(S.creDq, t);
+      if (!q) return null;
+      return { state: q.ch < -0.05 ? 1 : q.ch > 0.1 ? -1 : 0, reading: `${q.now.v.toFixed(2)}% (${sgn(q.ch)} vs prior qtr)`, detail: q.ch < -0.05 ? 'Commercial property loans are healing.' : q.ch > 0.1 ? 'Commercial property stress is rising.' : 'Commercial property loans are steady.' };
+    },
+  },
+  {
+    key: 'consumer', group: 'beyond', weight: 1, slice: 'abs',
+    name: 'Consumer credit (cards and loans)',
+    plain: 'PDI’s asset-backed bonds are backed by consumer and auto loans. This tracks how many consumers are behind on payments.',
+    eval(t, S) {
+      const a = qoq(S.cardDq, t), b = qoq(S.consDq, t);
+      if (!a && !b) return null;
+      const chs = [a, b].filter(Boolean).map((x) => x.ch);
+      const ch = chs.reduce((x, y) => x + y, 0) / chs.length;
+      const parts = [a && `cards ${a.now.v.toFixed(2)}%`, b && `all consumer ${b.now.v.toFixed(2)}%`].filter(Boolean).join(', ');
+      return { state: ch < -0.05 ? 1 : ch > 0.08 ? -1 : 0, reading: `${parts} (${sgn(ch)} avg vs prior qtr)`, detail: ch < -0.05 ? 'Consumers are catching up on payments.' : ch > 0.08 ? 'More consumers are falling behind.' : 'Consumer late payments are steady.' };
+    },
+  },
+  {
+    key: 'em', group: 'beyond', weight: 1, slice: 'sov',
+    name: 'Emerging-market spreads',
+    plain: 'Extra yield on emerging-market bonds. Falling spreads mean calmer EM markets, which helps PDI’s EM holdings.',
+    eval(t, S) {
+      const now = at(S.emOas, t), was = ago(S.emOas, t, 28);
+      if (!now || !was) return null;
+      const ch = now.v - was.v;
+      return { state: ch < -0.15 ? 1 : ch > 0.15 ? -1 : 0, reading: `${now.v.toFixed(2)}% (${bp(ch)} in 4 wks)`, detail: ch < -0.15 ? 'EM spreads are narrowing.' : ch > 0.15 ? 'EM spreads are widening.' : 'EM spreads are steady.' };
+    },
+  },
+  {
+    key: 'dollar', group: 'beyond', weight: 0.75, slice: 'sov',
+    name: 'U.S. dollar',
+    plain: 'A strong dollar makes emerging-market debt harder to repay and cuts the value of foreign-currency holdings (like last year’s Turkish lira loss).',
+    eval(t, S) {
+      const now = at(S.usd, t), was = ago(S.usd, t, 28);
+      if (!now || !was) return null;
+      const ch = (now.v / was.v - 1) * 100;
+      return { state: ch < -1 ? 1 : ch > 1 ? -1 : 0, reading: `${now.v.toFixed(1)} (${sgn(ch, 1)}% in 4 wks)`, detail: ch < -1 ? 'The dollar is weakening: a tailwind for EM debt.' : ch > 1 ? 'The dollar is strengthening: a headwind for EM debt.' : 'The dollar is steady.' };
+    },
+  },
+  {
+    key: 'loans', group: 'beyond', weight: 1, slice: 'loans',
+    name: 'Leveraged loans (BKLN fund)',
+    plain: 'Market signal for PDI’s loan holdings. Above a rising 50-day average means buyers are back in loans.',
+    eval(t, S) {
+      const now = at(S.bkln, t), ma = meanIn(S.bkln, t, 72), maPrev = meanIn(S.bkln, t - 14 * DAY, 72);
+      if (!now || !ma || !maPrev) return null;
+      const above = now.v > ma, rising = ma > maPrev;
+      const state = above && rising ? 1 : !above && !rising ? -1 : 0;
+      return { state, reading: `$${now.v.toFixed(2)} vs 50-day $${ma.toFixed(2)}`, detail: state > 0 ? 'Loan prices are firming.' : state < 0 ? 'Loan prices are still sliding.' : 'Loan prices are mixed.' };
+    },
+  },
+);
+
 export const GROUPS = {
   leading: { name: 'Early signals', blurb: 'Tend to turn first. These carry the most weight.' },
   coincident: { name: 'Market confirmation', blurb: 'Move with a turn as it happens.' },
   lagging: { name: 'Late confirmation', blurb: 'Confirm a turn after it starts.' },
+  beyond: { name: 'Beyond junk bonds', blurb: 'The rest of PDI: home-loan bonds, commercial real estate, consumer loans, emerging markets and loans.' },
 };
 
 function scoreAt(t, S) {
@@ -281,7 +391,8 @@ export function zoneOf(score) {
 export function turnaround(data) {
   const raw = data?.series || {};
   const S = {};
-  for (const k of ['oas', 'ccc', 'bb', 'sloos', 'y2', 'ff', 'vix', 'vix3m', 'stlfsi', 'nfci', 'hyg', 'nav', 'price', 'delinq']) S[k] = prep(raw[k]);
+  for (const k of ['oas', 'ccc', 'bb', 'sloos', 'y2', 'ff', 'vix', 'vix3m', 'stlfsi', 'nfci', 'hyg', 'nav', 'price', 'delinq',
+    'homePx', 'mort30', 'mortDq', 'creDq', 'cardDq', 'consDq', 'emOas', 'usd', 'bkln']) S[k] = prep(raw[k], LAGS[k] || 0);
   const spine = S.oas || S.price;
   if (!spine) return null;
 

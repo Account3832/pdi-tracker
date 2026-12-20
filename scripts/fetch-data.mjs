@@ -45,6 +45,16 @@ const FRED = {
   nfci: 'NFCI', // Chicago Fed National Financial Conditions Index (weekly)
   sloos: 'DRTSCILM', // Senior Loan Officer Survey: net % of banks tightening C&I loans (quarterly)
   delinq: 'DRBLACBS', // Delinquency rate on business loans (quarterly)
+  // Beyond junk bonds: the rest of PDI's portfolio
+  homePx: 'CSUSHPINSA', // S&P CoreLogic Case-Shiller U.S. National Home Price Index (monthly)
+  mort30: 'MORTGAGE30US', // 30-year fixed mortgage rate (weekly)
+  mortDq: 'DRSFRMACBS', // Delinquency rate, single-family residential mortgages (quarterly)
+  creDq: 'DRCRELEXFACBS', // Delinquency rate, commercial real estate loans ex farmland (quarterly)
+  cardDq: 'DRCCLACBS', // Delinquency rate, credit card loans (quarterly)
+  consDq: 'DRCLACBS', // Delinquency rate, consumer loans (quarterly)
+  emOas: 'BAMLEMCBPIOAS', // ICE BofA Emerging Markets Corporate Plus OAS
+  usd: 'DTWEXBGS', // Nominal broad U.S. dollar index
+  sofr: 'SOFR', // Secured Overnight Financing Rate
 };
 
 const isoDay = (d) => d.toISOString().slice(0, 10);
@@ -57,7 +67,7 @@ async function get(url, asJson = false) {
 }
 
 async function fred(id) {
-  const from = ['DRTSCILM', 'DRBLACBS'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
+  const from = ['DRTSCILM', 'DRBLACBS', 'DRSFRMACBS', 'DRCRELEXFACBS', 'DRCCLACBS', 'DRCLACBS', 'CSUSHPINSA'].includes(id) ? isoDay(new Date(Date.now() - 900 * 864e5)) : start;
   if (FRED_KEY) {
     // Official API (free key) — most reliable from cloud servers
     const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${FRED_KEY}&file_type=json&observation_start=${from}`, true);
@@ -187,7 +197,7 @@ async function main() {
       for (const k of ['y2', 'y10', 'ff']) if (!series[k] && t[k].length) { series[k] = t[k]; sources[k] = { ok: true, source: k === 'ff' ? 'US Treasury 1-month bill (fed funds proxy)' : 'US Treasury', last: t[k].at(-1)[0] }; }
     } catch (e) { /* keep FRED error */ }
   }
-  for (const [k, sym, name] of [['hyg', 'HYG', 'Yahoo HYG (HY bond ETF)'], ['vix3m', '%5EVIX3M', 'Yahoo ^VIX3M']]) {
+  for (const [k, sym, name] of [['hyg', 'HYG', 'Yahoo HYG (HY bond ETF)'], ['vix3m', '%5EVIX3M', 'Yahoo ^VIX3M'], ['bkln', 'BKLN', 'Yahoo BKLN (leveraged loan ETF)']]) {
     try { series[k] = await yahooPrice(sym); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; }
     catch (e) { sources[k] = { ok: false, source: name, error: String(e.message || e) }; }
   }
