@@ -31,6 +31,31 @@ function ScoreTile({ label, score, cls, sub, scale }) {
   );
 }
 
+// Plain-English key for a 0-100 bar chart
+function ScaleKey({ zero, hundred, bands, overall }) {
+  return (
+    <div className="ai-key">
+      <div className="ai-key-ends"><span><b>0</b> = {zero}</span><span><b>100</b> = {hundred}</span></div>
+      <ul className="ai-key-bands">
+        {bands.map(([cls, range, text]) => <li key={range}><span className={`ai-key-sw f-${cls}`} /><b>{range}</b> {text}</li>)}
+      </ul>
+      {overall && <p className="muted small">{overall}</p>}
+    </div>
+  );
+}
+const CLUSTER_PLAIN = {
+  credit: 'Junk-bond spreads: are they stopping widening and starting to narrow after stress?',
+  early: 'Early-warning checks: are the small signs that come before trouble absent?',
+  rates: 'Rates and borrowing: are short rates and funding costs easing for PDI?',
+  skeptic: 'Broadness test: is any stress confined to junk bonds rather than spreading?',
+  portfolio: 'PDI’s holdings: how much of the fund sits in segments that are improving?',
+  macro: 'Economy: jobs, inflation, banks and recession gauges.',
+  fund: 'PDI itself: cheap valuation with the price recovering, and the payout outlook.',
+  mortgage: 'Housing and mortgages: home prices, delinquencies, mortgage spreads.',
+  history: 'Past look-alikes: what happened after the most similar past conditions.',
+  technical: 'Chart: price trend, momentum and volume (least reliable, lowest weight).',
+};
+
 function AgentCard({ a, open, onToggle, acc }) {
   return (
     <div className={`ai-agent ${open ? 'open' : ''}`}>
@@ -190,6 +215,8 @@ export default function Intelligence({ data, s }) {
       <div className="ai-grid2">
         <div className="panel">
           <h3>Credit Health, piece by piece</h3>
+          <p className="small">Each bar scores one part of PDI’s credit health on its own 0–100 scale, from the agents that cover it. The % is how much that part counts toward the overall score.</p>
+          <ScaleKey zero="conditions are as bad for PDI as the agents measure (e.g. spreads blowing out, payout far from earned)" hundred="conditions are as supportive as they get" bands={[['good', '60–100', 'Supportive: this part is helping PDI'], ['warn', '40–59', 'Mixed: roughly neutral, no clear help or harm'], ['bad', '0–39', 'Weak: this part is hurting PDI']]} />
           {n.parts.map((p) => (
             <div key={p.name} className="ai-bar">
               <span>{p.name} <em>({p.weight}%)</em></span>
@@ -197,18 +224,20 @@ export default function Intelligence({ data, s }) {
               <b>{p.score ?? '—'}</b>
             </div>
           ))}
-          <p className="muted small">Each part blends its agents by their confidence after the challenge round, so an agent whose conclusion was successfully challenged counts for less.</p>
+          <p className="muted small">The overall Credit Health score is the weighted total: 80–100 Strong, 65–79 Healthy, 50–64 Mixed, 35–49 Weak, 0–34 Severe deterioration. Each part blends its agents by their confidence after the challenge round, so an agent whose conclusion was successfully challenged counts for less.</p>
         </div>
         <div className="panel">
           <h3>Reversal evidence by independent group</h3>
+          <p className="small">Each bar shows how strongly one independent line of evidence says conditions are turning for the better. It measures signs of a turn, not how good things are: calm markets with nothing to recover from also score low.</p>
+          <ScaleKey zero="no sign of a turn, or things are still getting worse" hundred="this group shows a clear, textbook recovery signal" bands={[['good', '60–100', 'Strong evidence of a turn from this group'], ['warn', '40–59', 'Some evidence: early or partial'], ['bad', '0–39', 'Little or no evidence of a turn']]} />
           {n.clusters.sort((a, b) => b.weight - a.weight).map((c) => (
             <div key={c.cluster} className="ai-bar">
-              <span>{c.cluster[0].toUpperCase() + c.cluster.slice(1)} <em>({c.agents.map((id) => A[id]?.short).join(', ')})</em></span>
+              <span title={CLUSTER_PLAIN[c.cluster]}>{c.cluster[0].toUpperCase() + c.cluster.slice(1)} <em>({c.agents.map((id) => A[id]?.short).join(', ')})</em><small className="ai-bar-why">{CLUSTER_PLAIN[c.cluster]}</small></span>
               <div className="ai-bar-track"><div className={`ai-bar-fill f-${tone(c.value * 100)}`} style={{ width: `${c.value * 100}%` }} /></div>
               <b>{Math.round(c.value * 100)}</b>
             </div>
           ))}
-          <p className="muted small">Agents reading the same data count as one vote, so two spread agents can’t double-count one move. Groups are weighted by how reliable that kind of evidence has been.</p>
+          <p className="muted small">The overall Reversal Conditions score combines the groups: 0–24 no meaningful reversal evidence, 25–49 early stabilization, 50–69 potential reversal, 70–84 strong reversal evidence, 85–100 broad-based recovery evidence. It is the strength of the evidence, not the chance of a recovery. Agents reading the same data count as one vote, so two spread agents can’t double-count one move, and groups are weighted by how reliable that kind of evidence has been.</p>
         </div>
       </div>
 
