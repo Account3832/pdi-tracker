@@ -22,7 +22,7 @@ function load(key, fallback) {
     const parsed = JSON.parse(raw);
     if (key === STATE_KEY) {
       // v2: leverage default moved from 40% to PDI's latest ~36%
-      if (parsed._v !== 2) { if (parsed.leverage === 40) parsed.leverage = 36; parsed._v = 2; }
+      if (parsed._v !== 3) { if (parsed.leverage === 40) parsed.leverage = 36; if (parsed.coverage === 94) parsed.coverage = 70; parsed._v = 3; }
       return { ...fallback, ...parsed, trends: { ...fallback.trends, ...parsed.trends }, scen: { ...fallback.scen, ...parsed.scen } };
     }
     return parsed;
@@ -650,7 +650,7 @@ export default function App() {
             <NumInput label="Market price" hint="What one share costs on the stock market today." live={lv('price')} unit="$" value={s.price} onChange={set('price')} min={5} max={30} step={0.01} />
             <NumInput label="NAV" hint="Net asset value: what PDI's holdings are actually worth, per share." live={lv('nav')} unit="$" value={s.nav} onChange={set('nav')} min={5} max={30} step={0.01} />
             <NumInput label="Monthly distribution" hint="Cash PDI pays per share each month. Check PIMCO's site; this one is not automatic." unit="$" value={s.monthlyDist} onChange={set('monthlyDist')} min={0} max={0.5} step={0.0005} />
-            <NumInput label="Distribution coverage" unit="%" value={s.coverage} onChange={set('coverage')} min={50} max={150} step={1} hint="Net investment income ÷ distributions (from PIMCO's monthly UNII report)." />
+            <NumInput label="Distribution coverage" unit="%" value={s.coverage} onChange={set('coverage')} min={50} max={150} step={1} hint="Net investment income ÷ distributions, from PIMCO's monthly UNII report (use the fiscal-year-to-date figure). Latest: 70.4% as of Sep 30, 2026." />
             <NumInput label="Effective leverage" unit="%" value={s.leverage} onChange={set('leverage')} min={0} max={60} step={0.5} hint="Latest: about 36% of total managed assets (CEFConnect, Nov 2026). Check PIMCO’s monthly fact sheet." />
             <div className="two">
               <NumInput label="Hist. avg premium" hint="PDI's usual price vs NAV over the years." unit="%" value={s.histMeanPrem} onChange={set('histMeanPrem')} min={-15} max={20} step={0.1} />

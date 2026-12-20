@@ -8,7 +8,7 @@ export const DEFAULT_STATE = {
   price: 17.6,
   nav: 18.85,
   monthlyDist: 0.2205,
-  coverage: 94, // distribution coverage ratio, % (net investment income / distribution)
+  coverage: 70, // NII / distribution. PIMCO UNII report, Sep 30 2026: 70.39% (3-mo), 70.43% (fiscal YTD); FY2026 NII $1.86 vs $2.65 paid
   leverage: 36, // effective leverage as % of total managed assets (CEFConnect: 35.88%, Nov 2026)
   sofr: null, // filled from the data feed; PDI's reverse-repo borrowing resets off SOFR
   histMeanPrem: 4.0, // long-run average premium/discount, %
