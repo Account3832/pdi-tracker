@@ -39,7 +39,7 @@ export const TERMS = [
   [/\bMOVE\b/, 'MOVE index', 'A gauge of how wildly interest rates are swinging: the bond market’s version of the VIX.'],
   [/\bVIX3M\b/, 'VIX3M', 'Expected stock-market swings over the next 3 months. Compared with the VIX to see whether fear is short-term panic.'],
   [/\bVIX\b/, 'VIX', 'The stock market’s “fear gauge”. Under 20 is calm; above 30 is panic.'],
-  [/\bterm structure\b|\bfear curve\b/i, 'Fear curve', 'Short-term fear (VIX) vs 3-month fear (VIX3M). When short-term fear is higher, investors are panicking right now.'],
+  [/\bterm structure\b|\bfear curve\b|\bVIX curve\b/i, 'Fear curve', 'Short-term fear (VIX) vs 3-month fear (VIX3M). When short-term fear is higher, investors are panicking right now.'],
   [/\bNFCI\b|\bChicago Fed\b/, 'Chicago Fed conditions (NFCI)', 'How easy it is to borrow across the financial system. Above 0 = tighter than usual; below 0 = looser.'],
   [/\bSt\. Louis Fed( stress)?\b|\bstress index\b|\bSTLFSI\b/i, 'Financial stress index', 'The St. Louis Fed’s measure of strain in financial markets. 0 is normal; above 0 means more stress than usual.'],
   [/\bSahm\b/, 'Sahm rule', 'A recession warning based on the unemployment rate. A reading of 0.50 or more has marked the start of past recessions.'],
@@ -83,6 +83,11 @@ export const TERMS = [
   [/\bvolatility targeting\b/i, 'Volatility targeting', 'Holding less when prices swing wildly and more when they are calm, so risk stays roughly steady.'],
   [/\bfalling[- ]knife\b/i, 'Falling knife', 'Buying something while it is still dropping fast. The rule limits buying until the drop slows.'],
   [/\bpendulum\b/i, 'Pendulum rule', 'When markets look complacent (spreads very low) or PDI looks expensive, the rules hold back, because good times tend to swing back the other way.'],
+  [/\bfiscal[- ]year\b/i, 'Fiscal year', 'The fund’s accounting year. PDI’s runs from July 1 to June 30.'],
+  [/\btax-basis\b/i, 'Tax basis', 'How the payout is classified for taxes: income, capital gains, or return of your own money.'],
+  [/\bbank (stocks?|index)\b|\bKBW\b/i, 'Bank stocks', 'Share prices of large US banks (KBW bank index). Sharp falls can signal stress in the financial system.'],
+  [/\bsimilarity\b/i, 'Similarity', 'How closely today’s conditions match a past date across 8 indicators. 100 = identical, 0 = nothing alike. Not a probability.'],
+  [/\bconfidence\b/i, 'Confidence', 'How much the system trusts a conclusion, based on how complete and fresh the data is and how much the agents agree.'],
   [/\bbreadth\b/i, 'Breadth', 'How many investments are rising, not just the average. A healthy recovery lifts most of them.'],
   [/\bcontagion\b/i, 'Contagion', 'Trouble spreading from one market to others.'],
   [/\bstress test\w*/i, 'Stress test', 'A “what if” calculation: how much damage a specific bad scenario would do.'],
@@ -170,5 +175,26 @@ export function GlossTip() {
       <b>{tip.label}</b>
       <p>{tip.def}</p>
     </div>
+  );
+}
+
+// Plain list of every term found in some text, with its meaning, so readers don't have to tap
+export function termsIn(texts) {
+  const found = new Map();
+  for (const t of [].concat(texts).filter(Boolean)) {
+    COMBINED.lastIndex = 0;
+    let m;
+    while ((m = COMBINED.exec(String(t)))) { const x = termFor(m[0]); if (x && !found.has(x[1])) found.set(x[1], x[2]); }
+  }
+  return [...found.entries()];
+}
+export function Defs({ texts, title = 'What these words mean', open = false }) {
+  const list = termsIn(texts);
+  if (!list.length) return null;
+  return (
+    <details className="gl-defs nogloss" open={open}>
+      <summary>{title} ({list.length})</summary>
+      <dl>{list.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    </details>
   );
 }

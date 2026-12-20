@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Gloss } from './Jargon.jsx';
+import { Gloss, Defs } from './Jargon.jsx';
 import { quantModel, FACTORS, STYLES } from './quant.js';
 import { LineChart, useWidth } from './Charts.jsx';
 
@@ -143,6 +143,7 @@ function QuantInner({ data, style, onStyle }) {
               </li>
             );
           })}
+          <li className="f-total" data-nogloss="1"><Defs texts={fkeys.map((k) => FACTORS[k].name + ' ' + FACTORS[k].plain).concat(STYLES[st].rules)} /></li>
           <li className="f-total"><div className="f-head"><b>Combined score</b><span className="f-w" /><span className={`f-v ${q.factors.composite > 0 ? 'pos' : 'neg'}`}>{q.factors.composite > 0 ? '+' : ''}{q.factors.composite.toFixed(2)}</span></div><Bar v={q.factors.composite} /></li>
         </ul>
       </div>

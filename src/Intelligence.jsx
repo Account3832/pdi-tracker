@@ -6,6 +6,7 @@ import { backtest, BT_COMPONENTS } from './agents/backtest.js';
 import { FEATURES } from './agents/helpers.js';
 import { FUND_FACTS } from './agents/facts.js';
 import { LineChart } from './Charts.jsx';
+import { Defs } from './Jargon.jsx';
 
 const fmtD = (d) => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—');
 const tone = (s) => (s == null ? 'neutral' : s >= 60 ? 'good' : s >= 40 ? 'warn' : 'bad');
@@ -88,8 +89,9 @@ function AgentCardInner({ a, open, onToggle, acc }) {
             </ul>
           )}
           {a.challengesIn.map((c, i) => (
-            <div key={i} className="ai-challenge-mini"><b>Challenged by {c.from}</b> ({c.verdict}): {c.objection}</div>
+            <div key={i} className="ai-challenge-mini"><b>Challenged by {c.fromName || c.from}</b> ({c.verdict}): {c.objection}</div>
           ))}
+          <Defs open texts={[a.headline, a.perspective, ...(a.steps || []).flatMap((x) => [x.q, x.a]), ...(a.findings || []).map((f) => f.text)]} />
           <div className="ai-fresh">
             {a.freshness.map((f) => (
               <span key={f.key} className={`fr fr-${f.status}`} title={f.source}>{f.label}{f.last ? ` · ${fmtD(f.last)}` : ''}{f.lagged ? ' (published later)' : ''}{f.status !== 'fresh' ? ` · ${f.status}` : ''}</span>
@@ -145,6 +147,7 @@ function IntelligenceInner({ data, s }) {
         <div className="ai-brief-text">
           <div className="ai-eyebrow">Chief Investment Intelligence Officer · report for {fmtD(n.date)}</div>
           <p className="ai-narrative">{n.narrative}</p>
+          <Defs texts={[n.narrative]} title="What the words in this briefing mean" />
           <div className="ai-brief-meta">
             <span>Confidence <b>{Math.round(n.confidence * 100)}%</b></span>
             <span>{n.agreement.up} agents improving · {n.agreement.dn} deteriorating · {n.agreement.flat} stable</span>
@@ -196,6 +199,7 @@ function IntelligenceInner({ data, s }) {
                   <dt>Agents agreeing</dt><dd>{a.agree.join(', ') || '—'}</dd>
                   <dt>Agents disagreeing</dt><dd>{a.disagree.join(', ') || '—'}</dd>
                 </dl>
+                <Defs texts={[a.title, a.what, a.why]} />
               </div>
             ))}
           </div>
@@ -206,9 +210,11 @@ function IntelligenceInner({ data, s }) {
       <div className="ai-grid2">
         <div className="panel"><h3>Top improving indicators</h3>
           {n.improving.length ? <ul className="ai-top">{n.improving.map((f, i) => <li key={i}><span className="chip c-good">{f.agent}</span><b>{f.q}</b> {f.a}</li>)}</ul> : <p className="muted">Nothing is clearly improving.</p>}
+          <Defs texts={n.improving.map((f) => f.q + ' ' + f.a)} />
         </div>
         <div className="panel"><h3>Top deteriorating indicators</h3>
           {n.deteriorating.length ? <ul className="ai-top">{n.deteriorating.map((f, i) => <li key={i}><span className="chip c-bad">{f.agent}</span><b>{f.q}</b> {f.a}</li>)}</ul> : <p className="muted">Nothing is clearly deteriorating.</p>}
+          <Defs texts={n.deteriorating.map((f) => f.q + ' ' + f.a)} />
         </div>
       </div>
 
@@ -262,6 +268,7 @@ function IntelligenceInner({ data, s }) {
                 <p className="ai-resp">{c.response}</p>
               </div>
             ))}
+            <Defs texts={n.challenges.flatMap((c) => [c.claim, c.objection, c.response])} />
             {n.challenges.length > 6 && <button className="link-btn" onClick={() => setShowAll(!showAllChallenges)}>{showAllChallenges ? 'Show fewer' : `Show all ${n.challenges.length}`}</button>}
           </div>
         )}

@@ -119,6 +119,7 @@ export function challengeRound(R) {
     c.response = best ? `${tg.short} maintains: ${best.a}` : `${tg.short} has no further evidence.`;
     c.verdict = attack >= 0.22 * defense + 0.1 ? 'upheld' : attack >= 0.12 ? 'partly upheld' : 'rejected';
     c.weight = attack;
+    c.fromName = ch.short; c.toName = tg.short;
     const cut = c.verdict === 'upheld' ? 0.5 * c.strength : c.verdict === 'partly upheld' ? 0.2 * c.strength : 0;
     tg.confidence = clamp(tg.confidence * (1 - cut), 0.1, 1);
     tg.challengesIn.push(c); ch.challengesOut.push(c);

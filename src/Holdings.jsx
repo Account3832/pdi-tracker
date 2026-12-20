@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Gloss } from './Jargon.jsx';
+import { Gloss, Defs } from './Jargon.jsx';
 import { turnaround } from './turnaround.js';
 
 // PIMCO Dynamic Income Fund annual report (Form N-CSR), allocation as of June 30, 2026.
@@ -71,6 +71,7 @@ function HoldingsInner({ data, s }) {
           </li>
         ))}
       </ul>
+      <Defs texts={[...rows, cre].flatMap((r) => [r.name, r.plain, ...r.sigs.map((x) => x.name)])} />
       <p className="muted small">
         Source: <a href={SOURCE_URL} target="_blank" rel="noreferrer">PIMCO Dynamic Income Fund annual report</a>, allocation as of {AS_OF} (% of investments at value; excludes derivatives and short positions, which PIMCO uses to manage interest-rate risk, so there are almost no Treasuries listed). The mix changes over time; PIMCO updates it in each semiannual report. Effective leverage was about 36.6% (CEFConnect, Dec 18, 2026).
       </p>

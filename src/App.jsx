@@ -7,7 +7,7 @@ import Turnaround from './Turnaround.jsx';
 import Holdings from './Holdings.jsx';
 import Quant from './Quant.jsx';
 import Intelligence from './Intelligence.jsx';
-import { Gloss, GlossTip, TERMS } from './Jargon.jsx';
+import { Gloss, GlossTip, TERMS, Defs } from './Jargon.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
 } from './engine.js';
@@ -424,6 +424,7 @@ function AppInner() {
                   <div>
                     <div className="c-label">{c.label}</div>
                     <div className="c-detail">{c.detail}</div>
+                    <Defs texts={[c.label, c.detail]} />
                   </div>
                 </li>
               ))}

@@ -82,13 +82,13 @@ export const AGENTS = [
       // Q3 spreading?
       const dIG = v.change('igOas', 28), dEM = v.change('emOas', 28);
       const spreading = (dIG ?? 0) > 0.1 || (dEM ?? 0) > 0.25;
-      b.step('Is it spreading beyond junk bonds?', dIG == null ? 'Investment-grade spread unavailable.' : `Investment-grade spreads ${bp(dIG)}, emerging-market corporate ${bp(dEM)}: ${spreading ? 'contagion is showing up outside junk' : 'not spreading to safer or foreign credit'}.`, spreading ? -1 : 0);
+      b.step('Is it spreading beyond junk bonds?', dIG == null ? 'Investment-grade spread unavailable.' : `Spreads on safer company bonds (investment grade) moved ${bp(dIG)} and on emerging-market company bonds ${bp(dEM)} in 4 weeks: ${spreading ? 'the stress is spreading beyond junk bonds' : 'not spreading to safer or foreign borrowers'}.`, spreading ? -1 : 0);
       // Q4 loans vs bonds
       const bk = v.pctChange('bkln', 28), hy = v.pctChange('hyg', 28);
-      if (bk != null && hy != null) b.step('Are loans or bonds doing worse?', `Loan ETF ${pc(bk)} vs junk-bond ETF ${pc(hy)} over 4 weeks${bk < hy - 1 ? ': loans are lagging, a floating-rate borrower strain' : ''}.`, sgn(bk - hy, 1));
+      if (bk != null && hy != null) b.step('Are company loans or junk bonds doing worse?', `A fund of company loans (BKLN) moved ${pc(bk)} vs a junk-bond fund (HYG) ${pc(hy)} over 4 weeks${bk < hy - 1 ? ': loans are lagging, a sign that borrowers with floating-rate debt are struggling' : ''}.`, sgn(bk - hy, 1));
       // Q5 system stress
       const st = v.at('stlfsi'), dSt = v.change('stlfsi', 28), nf = v.at('nfci');
-      if (st) b.step('Do financial-stress gauges confirm?', `St. Louis Fed stress index ${st.v.toFixed(2)} (${st.v > 0 ? 'above' : 'below'} its long-run average of 0)${dSt != null ? `, ${dSt > 0.2 ? 'rising' : dSt < -0.2 ? 'falling' : 'steady'}` : ''}${nf ? `; Chicago Fed conditions ${nf.v.toFixed(2)} (${nf.v > 0 ? 'tighter' : 'looser'} than average)` : ''}.`, st.v > 0.5 || (dSt ?? 0) > 0.3 ? -1 : st.v < 0 ? 1 : 0);
+      if (st) b.step('Do the Fed’s financial-stress gauges confirm it?', `The St. Louis Fed stress index, which measures strain across financial markets (0 = normal, above 0 = more stress than usual), is ${st.v.toFixed(2)}: ${st.v > 0.5 ? 'clearly stressed' : st.v > 0 ? 'slightly more stress than normal' : 'calmer than normal'}${dSt != null ? `, and ${dSt > 0.2 ? 'rising (getting more stressed)' : dSt < -0.2 ? 'falling (getting calmer)' : 'steady'} over the past month` : ''}.${nf ? ` The Chicago Fed conditions index, which measures how easy it is to borrow money (0 = normal, below 0 = easier than usual), is ${nf.v.toFixed(2)}: borrowing is ${nf.v > 0 ? 'harder' : 'easier'} than usual.` : ''}`, st.v > 0.5 || (dSt ?? 0) > 0.3 ? -1 : st.v < 0 ? 1 : 0);
       // regime
       const d90 = v.change('oas', 91);
       const pk = v.max('oas', 182);
@@ -150,8 +150,8 @@ export const AGENTS = [
       const wks = pk ? (v.t - pk.t) / (7 * DAY) : null;
       b.step('How fast are spreads moving?', `20-day ${bp(c20)}, 60-day ${bp(c60)}, 90-day ${bp(c90)}.`, -sgn(c60, 0.15));
       b.step('Is the move speeding up or slowing down?', accel == null ? 'Not enough history.' : `The last 20 days moved ${bp(c20)} vs ${bp(c20prev)} the 20 days before: ${c20 > 0 ? (accel > 0.05 ? 'widening is accelerating' : accel < -0.05 ? 'widening is slowing (a first sign of exhaustion)' : 'widening at a steady pace') : accel < -0.05 ? 'tightening is accelerating' : accel > 0.05 ? 'tightening is losing steam' : 'tightening at a steady pace'}.`, c20 > 0 ? (accel < -0.05 ? 0 : -1) : 1);
-      b.step('How unusual is today’s level?', `1-year ${p1 != null ? ord(p1) : 'n/a'}, ~3-year ${p3 != null ? ord(p3) : 'n/a'}, long-run (since 1997, estimated) ${ord(lr)}${baa5 != null ? `; the Moody’s Baa spread (5-year proxy) sits at its ${ord(baa5)}` : ''}.`, lr > 0.7 ? 1 : 0);
-      b.step('Is volatility rising?', vol20 && vol250 ? `Daily spread swings are ${(vol20 / vol250).toFixed(2)}× their 1-year norm${vol20 / vol250 > 1.5 ? ': an unstable market' : ''}.` : 'n/a', vol20 && vol250 && vol20 / vol250 > 1.5 ? -1 : 0);
+      b.step('How unusual is today’s spread?', `Today’s spread is higher than ${p1 != null ? Math.round(p1 * 100) : 'n/a'}% of days in the past year, ${p3 != null ? Math.round(p3 * 100) : 'n/a'}% of days in ~3 years, and about ${Math.round(lr * 100)}% of days since 1997 (estimated)${baa5 != null ? `. A similar long-history measure (Moody’s Baa spread) is higher than ${Math.round(baa5 * 100)}% of the last 5 years` : ''}. ${lr < 0.4 ? 'So spreads are low by historical standards: lenders are relaxed.' : lr > 0.7 ? 'So spreads are high: lenders are scared, which has often been near bottoms.' : 'So spreads are around normal.'}`, lr > 0.7 ? 1 : 0);
+      b.step('Is the spread jumping around more than usual?', vol20 && vol250 ? `Day-to-day moves in the spread are ${(vol20 / vol250).toFixed(2)}× their normal size over the past year${vol20 / vol250 > 1.5 ? ': an unstable, nervous market' : ': nothing unusual'}.` : 'n/a', vol20 && vol250 && vol20 / vol250 > 1.5 ? -1 : 0);
       let exhaustion = false;
       if (pk && longRunOasPct(pk.v) >= 0.75 && wks >= 2 && wks <= 8 && pk.v - oas.v >= 0.3) exhaustion = true;
       b.step('Is there an exhaustion pattern (stressed peak, then 2–8 weeks of narrowing)?', exhaustion ? `Yes: peak ${pk.v.toFixed(2)}% ${Math.round(wks)} weeks ago, now ${bp(oas.v - pk.v)} off it.` : pk && longRunOasPct(pk.v) < 0.75 ? 'No: the recent peak was not at stressed levels.' : 'No: the pattern is not complete.', exhaustion ? 1 : 0);
@@ -224,15 +224,15 @@ export const AGENTS = [
       const y2 = v.at('y2'), y10 = v.at('y10'), ff = v.at('ff');
       if (!y2 || !y10) return b.done({ score: null, reversal: null, direction: 0, headline: 'Treasury data unavailable.' });
       const d10 = v.change('y10', 28), d2 = v.change('y2', 28), dR = v.change('real10', 28), dBE = v.change('be10', 28);
-      b.step('Why are long-term yields moving?', d10 == null ? 'n/a' : `10Y ${bp(d10)} in 4 weeks${dR != null && dBE != null ? `: real yields ${bp(dR)}, inflation expectations ${bp(dBE)}, so it is ${Math.abs(dR) >= Math.abs(dBE) ? 'mostly real rates (growth or policy)' : 'mostly inflation expectations'}` : ''}.`, -sgn(d10, 0.1));
+      b.step('Why are long-term interest rates moving?', d10 == null ? 'n/a' : `The 10-year Treasury rate moved ${bp(d10)} in 4 weeks${dR != null && dBE != null ? `. Splitting that up: the part after inflation (real yield) moved ${bp(dR)} and expected inflation moved ${bp(dBE)}, so the move is ${Math.abs(dR) >= Math.abs(dBE) ? 'mostly about growth or Fed policy, not inflation' : 'mostly about inflation worries'}` : ''}.`, -sgn(d10, 0.1));
       const implied = ff ? y2.v - ff.v : null;
-      b.step('What is the market pricing for the Fed?', implied == null ? 'n/a' : `2Y is ${bp(implied)} vs fed funds: markets price ${implied < -0.25 ? 'rate cuts' : implied > 0.25 ? 'tighter policy' : 'little change'} over two years.`, implied == null ? 0 : implied < -0.25 ? 1 : implied > 0.25 ? -1 : 0);
+      b.step('What do markets expect the Fed to do?', implied == null ? 'n/a' : `The 2-year Treasury rate is ${bp(implied)} compared with the Fed’s current rate. When it is lower, markets expect rate cuts; higher means they expect rates to stay high or rise. Today markets expect ${implied < -0.25 ? 'rate cuts' : implied > 0.25 ? 'rates to stay high or rise' : 'little change'} over the next two years.`, implied == null ? 0 : implied < -0.25 ? 1 : implied > 0.25 ? -1 : 0);
       const curve = y10.v - y2.v, dCurve = d10 != null && d2 != null ? d10 - d2 : null;
       let kind = 'little change';
       if (dCurve != null && Math.abs(dCurve) > 0.08) kind = dCurve > 0 ? (d2 < 0 ? 'bull steepener (short rates falling: friendlier to leveraged funds)' : 'bear steepener (long rates rising: hurts bond values)') : (d2 > 0 ? 'bear flattener (short rates rising: costlier borrowing)' : 'bull flattener (long rates falling)');
-      b.step('How is the curve changing?', `2s10s at ${bp(curve)}; over 4 weeks: ${kind}.`, kind.startsWith('bull steep') ? 1 : kind.startsWith('bear') ? -1 : 0);
+      b.step('How is the gap between long and short rates changing?', `Long-term rates are ${bp(curve)} above short-term rates (the yield curve). Over 4 weeks: ${kind}.`, kind.startsWith('bull steep') ? 1 : kind.startsWith('bear') ? -1 : 0);
       const mv = v.at('move'), mvp = v.pctile('move', 365);
-      b.step('Is rate volatility elevated?', mv ? `MOVE index ${mv.v.toFixed(0)} (${mvp != null ? ord(mvp) + ' of the past year' : ''}).` : 'MOVE index unavailable.', mvp != null ? (mvp > 0.8 ? -1 : mvp < 0.3 ? 1 : 0) : 0);
+      b.step('Are interest rates swinging wildly?', mv ? `The MOVE index, which measures how much bond-market rates are jumping around, is ${mv.v.toFixed(0)}${mvp != null ? `, higher than ${Math.round(mvp * 100)}% of readings in the past year` : ''}${mvp != null && mvp > 0.8 ? ': unusually jumpy' : mvp != null && mvp < 0.3 ? ': unusually calm' : ''}.` : 'MOVE index unavailable.', mvp != null ? (mvp > 0.8 ? -1 : mvp < 0.3 ? 1 : 0) : 0);
       const lev = (ctx.leverage ?? 36) / 100, m = 1 / (1 - lev);
       const navEff = d10 != null ? -2.5 * d10 * m : null;
       const sofr = v.at('sofr'), dSofr = v.change('sofr', 91);
@@ -287,14 +287,14 @@ export const AGENTS = [
       const y1 = pr.slice(-252), all = pr;
       const z1 = y1.length > 100 ? (prem - mean(y1)) / (std(y1) || 1) : null;
       const zAll = all.length > 300 ? (prem - mean(all)) / (std(all) || 1) : null;
-      b.step('Is PDI cheap or expensive versus its own history?', `${prem >= 0 ? 'Premium' : 'Discount'} ${pc(prem, 2)}; z-score ${z1 != null ? z1.toFixed(1) : 'n/a'} vs 1 year, ${zAll != null ? zAll.toFixed(1) : 'n/a'} vs ~3 years (average ${pc(mean(all), 1)}).`, zAll != null ? -sgn(zAll, 1) : 0);
+      b.step('Is PDI cheap or expensive versus its own history?', `The share price is ${Math.abs(prem).toFixed(2)}% ${prem >= 0 ? 'above (a premium to)' : 'below (a discount to)'} the value of what PDI owns. Over the last ~3 years the average was ${pc(mean(all), 1)}. Today’s level is ${zAll != null ? `${Math.abs(zAll).toFixed(1)} standard deviations ${zAll < 0 ? 'cheaper' : 'more expensive'} than normal (beyond 2 is rare)` : 'n/a'}.`, zAll != null ? -sgn(zAll, 1) : 0);
       const n20 = v.pctChange('nav', 28), n60 = v.pctChange('nav', 91), p20 = v.pctChange('price', 28);
       b.step('Is the NAV (the holdings) holding up?', `NAV ${pc(n20)} over 4 weeks, ${pc(n60)} over 3 months (NAV drops by each payout on ex-date, about 1.5% a month).`, sgn((n60 ?? 0) + 4.5, 1.5));
       const gap = p20 != null && n20 != null ? p20 - n20 : null;
       b.step('Is the market price leading or lagging the NAV?', gap == null ? 'n/a' : Math.abs(gap) < 1.5 ? 'Price and NAV are moving together.' : gap < 0 ? `Price is falling faster than NAV (${pc(p20)} vs ${pc(n20)}): selling pressure or worry about the payout, not (yet) the holdings.` : `Price is rising faster than NAV (${pc(p20)} vs ${pc(n20)}): buyers returning ahead of the holdings.`, gap == null ? 0 : sgn(gap, 1.5));
       const pv = v.rows('price', 260).map((x) => x.v);
       const ma20 = sma(pv, 20), ma50 = sma(pv, 50), ma200 = sma(pv, 200);
-      b.step('What do price trends say?', `Price ${p.v.toFixed(2)} vs 20-day ${ma20?.toFixed(2) ?? 'n/a'}, 50-day ${ma50?.toFixed(2) ?? 'n/a'}, 200-day ${ma200?.toFixed(2) ?? 'n/a'}.`, ma200 ? sgn(p.v - ma200, 0.01 * ma200) : 0);
+      b.step('What do price trends say?', `Price $${p.v.toFixed(2)} vs its average over the last 20 trading days $${ma20?.toFixed(2) ?? 'n/a'}, 50 days $${ma50?.toFixed(2) ?? 'n/a'} and 200 days $${ma200?.toFixed(2) ?? 'n/a'}. ${ma200 ? (p.v < ma200 ? 'Below the long-term average: still a downtrend.' : 'Above the long-term average: an uptrend.') : ''}`, ma200 ? sgn(p.v - ma200, 0.01 * ma200) : 0);
       const tr = (days) => { const a = v.ago('price', days, 8); return a ? ((p.v + distsBetween(v, a.t)) / a.v - 1) * 100 : null; };
       const trn = (days) => { const a = v.ago('nav', days, 8); return a ? ((n.v + distsBetween(v, a.t)) / a.v - 1) * 100 : null; };
       const t1 = tr(30), t3 = tr(91), t12 = tr(365), tn12 = trn(365);
@@ -367,11 +367,11 @@ export const AGENTS = [
     run(v, ctx) {
       const b = builder();
       const L = (ctx.leverage ?? FUND_FACTS.leverage.value) / 100, m = 1 / (1 - L);
-      b.step('How much does leverage amplify moves?', `Leverage ${(L * 100).toFixed(1)}% of total assets: every 1% move in the holdings moves NAV about ${m.toFixed(2)}%. Assets are about ${(1 / L).toFixed(2)}× borrowings (estimate; legal asset-coverage tests depend on how each borrowing is classified).`, L > 0.4 ? -1 : 0);
+      b.step('How much does borrowing magnify gains and losses?', `About ${(L * 100).toFixed(1)}% of what PDI owns is bought with borrowed money, so every 1% move in its holdings moves NAV about ${m.toFixed(2)}%. PDI owns roughly $${(1 / L).toFixed(2)} of assets for every $1 it has borrowed (estimate).`, L > 0.4 ? -1 : 0);
       const sofr = v.at('sofr'), hy = v.at('hyYield');
       const cost = sofr ? sofr.v + (ctx.state?.repoSpread ?? 0.4) : null;
       const carry = cost != null && hy ? hy.v - cost : null;
-      b.step('Is borrowing still profitable?', carry == null ? 'n/a' : `Estimated funding cost ${cost.toFixed(2)}% (SOFR + assumed ${(ctx.state?.repoSpread ?? 0.4).toFixed(2)}) vs junk-bond yield ${hy.v.toFixed(2)}%: carry ${carry.toFixed(2)} pts. Last fiscal year the fund paid ${FUND_FACTS.fiscalYear.repoCost}% on average.`, carry == null ? 0 : carry > 3 ? 1 : carry < 1.5 ? -1 : 0);
+      b.step('Is borrowing still profitable?', carry == null ? 'n/a' : `PDI borrows at roughly ${cost.toFixed(2)}% (the SOFR overnight rate plus an assumed ${(ctx.state?.repoSpread ?? 0.4).toFixed(2)}) and junk bonds pay ${hy.v.toFixed(2)}%, so it earns about ${carry.toFixed(2)} percentage points on borrowed money. Last fiscal year it paid ${FUND_FACTS.fiscalYear.repoCost}% on average to borrow.`, carry == null ? 0 : carry > 3 ? 1 : carry < 1.5 ? -1 : 0);
       // Liquidity
       const vx = v.at('vix'), v3 = v.at('vix3m'), nf = v.at('nfci');
       const term = vx && v3 ? vx.v / v3.v : null;
@@ -380,7 +380,7 @@ export const AGENTS = [
       if (term != null) liq += term > 1 ? -1 : term < 0.9 ? 0.5 : 0;
       if (nf) liq += nf.v > 0 ? -1 : 0.5;
       if (vr != null) liq += vr > 1.6 ? -1 : 0;
-      b.step('Are markets liquid enough to refinance and trade?', `${term != null ? `Short-term fear ${term > 1 ? 'above' : 'below'} 3-month fear (VIX/VIX3M ${term.toFixed(2)})` : 'VIX term structure n/a'}; ${nf ? `financial conditions ${nf.v > 0 ? 'tighter' : 'looser'} than average (NFCI ${nf.v.toFixed(2)})` : 'NFCI n/a'}; junk-bond ETF volume ${vr != null ? vr.toFixed(2) + '× normal' : 'n/a'}.`, sgn(liq, 0.4));
+      b.step('Can PDI keep borrowing and can investors trade easily?', `${term != null ? `Fear right now vs. fear about the next 3 months (VIX ÷ VIX3M) is ${term.toFixed(2)}: ${term > 1 ? 'above 1, so investors are more scared about now than later, a sign of panic' : 'below 1, which is normal (no immediate panic)'}` : 'Fear gauges unavailable'}. ${nf ? `Borrowing conditions (Chicago Fed index, 0 = normal) are ${nf.v.toFixed(2)}: money is ${nf.v > 0 ? 'harder' : 'easier'} to borrow than usual.` : ''} ${vr != null ? `Trading in the main junk-bond fund is ${vr.toFixed(2)}× its normal volume${vr > 1.6 ? ', a sign of heavy selling' : ''}.` : ''}`, sgn(liq, 0.4));
       const shock = (x) => L / (L + (1 - L) * (1 - x));
       b.step('What if NAV drops?', `A 10% NAV drop would lift leverage to about ${(shock(0.1) * 100).toFixed(1)}%, 15% to ${(shock(0.15) * 100).toFixed(1)}%. Funds often sell assets to bring leverage back down, which can lock in losses.`, 0);
       const navD = v.pctChange('nav', 28);
@@ -406,7 +406,7 @@ export const AGENTS = [
       const above = Object.entries(ma).filter(([, x]) => x && last > x).map(([k]) => k);
       b.step('Where is price versus its moving averages?', `Above ${above.length ? above.join(', ') + '-day' : 'none'} of the 20/50/100/200-day averages.`, above.length >= 3 ? 1 : above.length <= 1 ? -1 : 0);
       const R = r.at(-1); const bb = bollinger(c);
-      b.step('Is momentum stretched or turning?', `RSI ${R?.toFixed(0)}${R < 30 ? ' (oversold)' : R > 70 ? ' (overbought)' : ''}; MACD histogram ${M.hist.at(-1) > M.hist.at(-4) ? 'improving' : 'weakening'}; Bollinger position ${(bb.pctB * 100).toFixed(0)}% of the band.`, M.hist.at(-1) > M.hist.at(-4) ? 1 : -1);
+      b.step('Has the price fallen too far, too fast, or is it turning?', `RSI (0–100 gauge of recent price speed; under 30 = fallen fast, over 70 = risen fast) is ${R?.toFixed(0)}${R < 30 ? ': oversold' : R > 70 ? ': overbought' : ': neither extreme'}. MACD (trend-speed gauge) is ${M.hist.at(-1) > M.hist.at(-4) ? 'improving' : 'weakening'}. Price sits ${(bb.pctB * 100).toFixed(0)}% of the way up its normal recent range (Bollinger band; 0% = bottom, 100% = top).`, M.hist.at(-1) > M.hist.at(-4) ? 1 : -1);
       // divergence: lower low in price, higher low in RSI
       const i = c.length - 1;
       let j2 = i, j1 = i - 11;
@@ -416,7 +416,7 @@ export const AGENTS = [
       b.step('Any bullish divergence?', div ? 'Yes: price made a lower low but RSI made a higher low.' : 'No.', div ? 1 : 0);
       const vol = v.window('pdiVol', 160);
       const vr = vol.length > 100 ? mean(vol.slice(-20)) / mean(vol.slice(-100)) : null;
-      b.step('What is volume saying?', vr == null ? 'Volume unavailable.' : `20-day volume ${vr.toFixed(2)}× its 100-day average${vr > 1.4 && last < ma[20] ? ': heavy selling' : vr > 1.4 ? ': heavy buying' : ''}.`, vr != null && vr > 1.4 ? (last < ma[20] ? -1 : 1) : 0);
+      b.step('How busy is trading?', vr == null ? 'Volume unavailable.' : `Shares traded over the last 20 days are ${vr.toFixed(2)}× the usual amount${vr > 1.4 && last < ma[20] ? ': heavy selling' : vr > 1.4 ? ': heavy buying' : ': normal activity'}.`, vr != null && vr > 1.4 ? (last < ma[20] ? -1 : 1) : 0);
       const trP = (() => { const a = v.ago('price', 91, 8); return a ? ((last + distsBetween(v, a.t)) / a.v - 1) * 100 : null; })();
       const hy3 = v.pctChange('hyg', 91), jn3 = v.pctChange('b_JNK', 91);
       b.step('Is PDI beating or lagging junk-bond ETFs?', `3-month PDI total return ${pc(trP)} vs HYG ${pc(hy3)}, JNK ${pc(jn3)} (ETF figures are price only, so they understate the ETFs by about 1.5 pts).`, trP != null && hy3 != null ? sgn(trP - hy3 - 1.5, 2) : 0);
@@ -437,13 +437,13 @@ export const AGENTS = [
     run(v, ctx) {
       const b = builder();
       const sahm = v.at('sahm'), u = v.at('unrate'), du = v.change('unrate', 95);
-      b.step('Is a recession signal flashing?', sahm ? `Sahm-rule indicator ${sahm.v.toFixed(2)} (0.50+ has marked past recessions; real-time version, so no hindsight). Unemployment ${u ? u.v.toFixed(1) + '%' : 'n/a'}${du != null ? `, ${bp(du).replace(' bp', ' bp')} over 3 months` : ''}.` : 'n/a', sahm ? (sahm.v >= 0.5 ? -1 : sahm.v < 0.2 ? 1 : 0) : 0);
+      b.step('Is a recession warning flashing?', sahm ? `The Sahm rule, a recession warning based on how fast unemployment is rising, reads ${sahm.v.toFixed(2)}. Readings of 0.50 or more have marked the start of past recessions, so ${sahm.v >= 0.5 ? 'it is flashing' : 'it is not flashing'}. Unemployment is ${u ? u.v.toFixed(1) + '%' : 'n/a'}${du != null ? ` (${du >= 0 ? 'up' : 'down'} ${Math.abs(du).toFixed(1)} points over 3 months)` : ''}.` : 'n/a', sahm ? (sahm.v >= 0.5 ? -1 : sahm.v < 0.2 ? 1 : 0) : 0);
       const c4 = v.mean('claims', 28), c26 = v.mean('claims', 182);
-      b.step('Are layoffs picking up?', c4 && c26 ? `Initial jobless claims average ${Math.round(c4 / 1000)}k over 4 weeks vs ${Math.round(c26 / 1000)}k over 6 months (${pc((c4 / c26 - 1) * 100)}).` : 'n/a', c4 && c26 ? -sgn(c4 / c26 - 1, 0.08) : 0);
+      b.step('Are layoffs picking up?', c4 && c26 ? `About ${Math.round(c4 / 1000)},000 people a week filed new unemployment claims over the last 4 weeks, vs ${Math.round(c26 / 1000)},000 a week over 6 months (${pc((c4 / c26 - 1) * 100)}).` : 'n/a', c4 && c26 ? -sgn(c4 / c26 - 1, 0.08) : 0);
       const cpiY = v.pctChange('cpi', 365), cpi3 = (() => { const a = v.at('cpi'), z = v.ago('cpi', 91, 60); return a && z ? ((a.v / z.v) ** 4 - 1) * 100 : null; })();
-      b.step('Is inflation getting in the Fed’s way?', cpiY != null ? `CPI ${pc(cpiY)} over a year, ${pc(cpi3)} annualized over 3 months.` : 'n/a', cpi3 != null ? (cpi3 > 3.5 ? -1 : cpi3 < 2.5 ? 1 : 0) : 0);
+      b.step('Is inflation stopping the Fed from cutting rates?', cpiY != null ? `Consumer prices (CPI) rose ${pc(cpiY)} over the past year, and at a ${pc(cpi3)} yearly pace over the last 3 months. The Fed aims for about 2%.` : 'n/a', cpi3 != null ? (cpi3 > 3.5 ? -1 : cpi3 < 2.5 ? 1 : 0) : 0);
       const bk = v.at('banks'), bk200 = v.mean('banks', 290), dBk = v.pctChange('banks', 28);
-      b.step('Are banks under stress?', bk && bk200 ? `Bank stock index ${bk.v > bk200 ? 'above' : 'below'} its 200-day average, ${pc(dBk)} over 4 weeks.` : 'Bank index n/a.', bk && bk200 ? (bk.v < bk200 && (dBk ?? 0) < -5 ? -1 : bk.v > bk200 ? 1 : 0) : 0);
+      b.step('Are banks under stress?', bk && bk200 ? `Big US bank shares (KBW bank index) are ${bk.v > bk200 ? 'above' : 'below'} their average price of the past 200 trading days and ${pc(dBk)} over 4 weeks${bk.v < bk200 && (dBk ?? 0) < -5 ? ': a warning sign' : ''}.` : 'Bank index n/a.', bk && bk200 ? (bk.v < bk200 && (dBk ?? 0) < -5 ? -1 : bk.v > bk200 ? 1 : 0) : 0);
       const news = (ctx.news || []).filter((x) => x.date && (v.t - new Date(x.date + 'T00:00:00Z').getTime()) / DAY <= 45 && (x.source !== 'Federal Reserve' || /monetary|FOMC|discount rate|bank|stress|financial/i.test(x.category + ' ' + x.title)));
       b.step('Any confirmed news with a link to PDI?', news.length ? news.slice(0, 5).map((x) => `${x.date}: ${x.title} (${x.source})`).join('; ') : 'No Fed policy releases or PDI SEC filings in the last 45 days in the feed.', 0);
       b.miss('Corporate earnings and rating-agency downgrade data (not free)');

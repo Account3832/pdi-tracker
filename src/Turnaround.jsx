@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Gloss } from './Jargon.jsx';
+import { Gloss, Defs } from './Jargon.jsx';
 import { turnaround, GROUPS, zoneOf } from './turnaround.js';
 import { whatIf, WHATIF_DEFAULTS, WHATIF_PRESETS } from './engine.js';
 import { useWidth } from './Charts.jsx';
@@ -183,6 +183,7 @@ function TurnaroundInner({ data, s, d }) {
                       <div className="sig-top"><b>{x.name}</b><span className="sig-reading">{x.result ? x.result.reading : 'no data'}</span></div>
                       <div className="sig-detail">{x.result ? x.result.detail : 'This source did not load today.'}</div>
                       <div className="sig-plain">{x.plain}</div>
+                      <Defs texts={[x.name, x.result?.reading, x.result?.detail, x.plain]} />
                     </div>
                   </li>
                 );

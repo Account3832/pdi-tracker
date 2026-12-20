@@ -660,3 +660,10 @@ button.x:hover { color: var(--bad); }
 .gl-hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
 .gl-hint .gl-term { cursor: default; }
 @media (max-width: 600px) { .plain-box { flex-direction: column; gap: 4px; } }
+
+.gl-defs { margin-top: 8px; font-size: 13px; }
+.gl-defs summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
+.gl-defs dl { margin: 8px 0 0; display: grid; gap: 6px; }
+.gl-defs dt { font-weight: 650; display: inline; }
+.gl-defs dt::after { content: ': '; }
+.gl-defs dd { display: inline; margin: 0; color: var(--ink-2); }
