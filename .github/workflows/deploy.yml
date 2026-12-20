@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write # to append to the permanent prediction ledger on the `data` branch
+  issues: write # to open an alert when the bottom & reversal stage changes
   pages: write
   id-token: write
 
@@ -46,6 +47,8 @@ jobs:
       - name: Evaluate track record and record today's call
         run: npm run evaluate
         continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save the permanent record
         if: github.ref == 'refs/heads/main'
         env:

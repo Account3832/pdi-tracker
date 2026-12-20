@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { makeStore } from './agents/store.js';
-import { bottomFinder, BOTTOM_RULE } from './agents/bottom.js';
+import { bottomFinder, BOTTOM_RULE, STAGES } from './agents/bottom.js';
 import { Gloss, Defs } from './Jargon.jsx';
 
 const fmtD = (d) => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—');
@@ -11,12 +11,24 @@ function Inner({ B }) {
   if (!B) return <p className="note">The bottom finder needs the long price history, which appears after the first scheduled update.</p>;
   const s = B.summary;
   const state = B.active ? 'on' : B.count === 2 ? 'close' : 'off';
+  const P = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
   return (
     <>
+      <div className="bf-gauge" role="list" aria-label="Bottom and reversal stage">
+        {STAGES.map((st, k) => (
+          <div key={st.name} role="listitem" className={`bf-stage s${k} ${B.stage === k ? 'now' : ''} ${B.stage > k ? 'past' : ''}`}>
+            <span className="bf-stage-n">{k === 0 ? '·' : k}</span>
+            <b>{st.short}</b>
+            {B.stage === k && <em>You are here · since {fmtD(B.stageSince)}</em>}
+          </div>
+        ))}
+      </div>
+      <p className="bf-stage-plain"><b>{B.stageName}:</b> {STAGES[B.stage]?.plain} PDI is {Math.abs(B.drawdown).toFixed(0)}% below its 1-year high{B.ma40 ? `, and ${B.aboveTrend ? 'above' : 'below'} its 40-week average ($${B.price?.toFixed(2)} vs $${B.ma40.toFixed(2)})` : ''}.</p>
+      <div className="bf-rule"><span>The rule</span><b>3 or more of the 4 signs within 4 weeks = BOTTOM SIGNAL</b><span>Then: price back above its 40-week average = REVERSAL CONFIRMED</span></div>
       <div className={`bf-head bf-${state}`}>
         <div className="bf-count"><b>{B.count}</b><span>of 4 signs</span></div>
         <div>
-          <div className="bf-title">{B.active ? 'Bottom signal is ON' : B.firedRecently ? `Bottom signal fired on ${fmtD(B.lastSignal)}` : B.count === 2 ? 'Getting closer: 2 of the 3 signs needed' : 'No bottom signal'}</div>
+          <div className="bf-title">{B.active ? 'BOTTOM SIGNAL: ON (3 or more of 4 signs)' : B.firedRecently ? `Bottom signal fired on ${fmtD(B.lastSignal)}` : `No bottom signal yet: ${B.count} of 4 signs, ${3 - B.count} more needed`}</div>
           <p className="bf-sub">The signal turns on when at least 3 of these 4 signs appear within the same 4 weeks. Last signal: {fmtD(B.lastSignal)}. Checked weekly, as of {fmtD(B.asOf)}.</p>
         </div>
       </div>
@@ -28,6 +40,17 @@ function Inner({ B }) {
           </li>
         ))}
       </ul>
+
+      <h4 className="dq-sub">What happened next, by stage (PDI since 2012)</h4>
+      <div className="table-scroll">
+        <table className="ai-table">
+          <thead><tr><th>Stage</th><th>Weeks in this stage</th><th>PDI higher 6 months later</th><th>Average 6-month total return</th></tr></thead>
+          <tbody>{B.stageStats.map((st, k) => (
+            <tr key={st.name} className={B.stage === k ? 'hl' : ''}><td>{st.name}</td><td>{st.weeks}</td><td>{P(st.upShare)}</td><td>{N(st.avg26)}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <p className="muted small">Weeks overlap (each 6-month window shares most of its days with the next), so there are far fewer independent cases than the week counts suggest. “Falling” has few weeks because the bottom signs usually start appearing soon after a fall begins.</p>
 
       <h4 className="dq-sub">How it did on PDI’s past bottoms</h4>
       <div className="rec-tiles">
@@ -71,5 +94,5 @@ export default function BottomFinder() {
     fetch('./history.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then(setHist).catch(() => setHist(null));
   }, []);
   const B = useMemo(() => (hist === undefined ? undefined : hist ? bottomFinder(makeStore({ series: {} }, {}, hist).H) : null), [hist]);
-  return <div className="panel pad bf"><h3 className="panel-title">Bottom finder (tested rule)</h3><Gloss>{Inner({ B })}</Gloss></div>;
+  return <div className="panel pad bf"><h3 className="panel-title">Bottom & reversal gauge (tested rule)</h3><Gloss>{Inner({ B })}</Gloss></div>;
 }

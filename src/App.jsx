@@ -386,6 +386,12 @@ function AppInner() {
       </section>
 
       <main className="wrap">
+        {/* BOTTOM & REVERSAL */}
+        <section id="bottom" className="section">
+          <SectionHead eyebrow="Bottom & reversal" title="Has the sell-off bottomed, and has it turned?" text="A tested rule that moves through five stages: Calm, Falling, Washout, Bottom signal and Reversal confirmed. It does not pick the exact low; it waits for evidence that the panic is passing, then for the price to confirm." plain="Read the coloured bar left to right. A bottom signal means 3 or more of the 4 signs below showed up within 4 weeks. A reversal is confirmed once PDI’s price is also back above its 40-week average. The table underneath shows how often PDI was higher 6 months later in each stage." />
+          <BottomFinder />
+        </section>
+
         {/* MULTI-AGENT INTELLIGENCE */}
         <section id="intel" className="section">
           <SectionHead eyebrow="Credit intelligence" title="What the agents found, and where they disagree" text="Eighteen specialist and helper agents investigate PDI and the credit market from different angles, challenge each other's conclusions, and a chief agent writes the briefing. Educational analysis, not advice." plain="A team of automated analysts each checks one area: credit markets, PDI’s holdings, interest rates, the monthly payout and more. They argue with each other, then a “chief” writes the summary in the box below. Two scores sum it up. Credit Health: how good conditions are for PDI today (0 = very bad, 50 = neutral, 100 = very good). Reversal Conditions: how much evidence there is that things are turning better (0 = none, 100 = a lot). Tap any word with a dotted underline to see what it means." />
@@ -401,7 +407,6 @@ function AppInner() {
         {/* TURNAROUND */}
         <section id="turnaround" className="section">
           <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." plain="One number from 0 to 100 that tracks signs of a turnaround in the markets PDI depends on. Under 30: still getting worse. 45–55: balanced, no clear direction. Over 70: clearly improving. It updates every weekday, so you can watch it move over time. It is not a buy or sell signal." />
-          <BottomFinder />
           <Turnaround data={liveData} s={s} d={d} />
         </section>
 
@@ -828,7 +833,7 @@ function SectionHead({ eyebrow, title, text, plain }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['record', 'Track record'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'Diary'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['bottom', 'Bottom'], ['intel', 'Agents'], ['record', 'Track record'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'Diary'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'Junk-bond spread', cap: 'Extra interest risky borrowers pay · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'Junk-bond total yield', cap: 'Treasury rate + spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },

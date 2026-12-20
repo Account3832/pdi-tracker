@@ -140,3 +140,13 @@ describe('bottom finder', () => {
     expect(b.slice(0, cut)).toEqual(a.slice(0, cut));
   });
 });
+
+describe('bottom & reversal stages', () => {
+  it('assigns one of five stages and reports what followed each', () => {
+    const st = makeStore(makeData(), {}, makeHistory());
+    const B = bottomFinder(st.H);
+    expect([0, 1, 2, 3, 4]).toContain(B.stage);
+    expect(B.stageStats).toHaveLength(5);
+    expect(B.stageStats.reduce((s, x) => s + x.weeks, 0)).toBeGreaterThan(100);
+  });
+});

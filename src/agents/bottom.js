@@ -24,6 +24,13 @@ export const BOTTOM_RULE = {
   },
 };
 
+export const STAGES = [
+  { name: 'Calm', short: 'Calm', plain: 'No sell-off: PDI is within 7% of its 1-year high.' },
+  { name: 'Falling', short: 'Falling', plain: 'PDI is 7%+ below its 1-year high and none of the 4 bottom signs has appeared.' },
+  { name: 'Washout', short: 'Washout', plain: 'PDI is 7%+ down and 1 or 2 of the 4 bottom signs have appeared. Selling may be tiring, but not confirmed.' },
+  { name: 'Bottom signal', short: 'Bottom signal', plain: '3 or more of the 4 signs appeared within 4 weeks (or did so in the last 13 weeks). The odds of a bottom have improved.' },
+  { name: 'Reversal confirmed', short: 'Reversal', plain: 'A bottom signal fired in the last 6 months AND PDI’s price is back above its 40-week average.' },
+];
 const at = (s, t) => { const i = idxAt(s, t); return i >= 0 ? s[i].v : null; };
 const win = (a, i, n, f) => { let m = null; for (let j = Math.max(0, i - n + 1); j <= i; j++) if (a[j] != null) m = m == null ? a[j] : f(m, a[j]); return m; };
 const hi = (a, i, n) => win(a, i, n, Math.max), lo = (a, i, n) => win(a, i, n, Math.min);
@@ -109,13 +116,39 @@ export function bottomFinder(H) {
     return { date: iso(grid[i]), after13: after(13), after26: after(26), after52: after(52), worstNext6m: worst, nearBottom, falseStart: !nearBottom && i + 26 <= n && worst <= -10 };
   });
   const keys = ['spread', 'vix', 'stress', 'thrust'];
+  // ---- Stages: Calm → Falling → Washout → Bottom signal → Reversal confirmed ----
+  const px = grid.map((t) => { const i = idxAt(H.pdi, t + 3 * DAY); return i >= 0 ? H.pdi[i].v : null; });
+  const ma40 = px.map((_, i) => { const w = px.slice(Math.max(0, i - 39), i + 1).filter((x) => x != null); return w.length >= 38 ? w.reduce((a, b) => a + b, 0) / w.length : null; });
+  const nSigns = (i) => keys.filter((k) => { for (let j = Math.max(0, i - BOTTOM_RULE.window + 1); j <= i; j++) if (signs[j][k]) return true; return false; }).length;
+  const stageAt = (i) => {
+    if (tr[i] == null) return null;
+    const lastF = fires.filter((f) => f <= i).at(-1);
+    const sinceF = lastF == null ? 999 : i - lastF;
+    const dd = (tr[i] / hi(tr, i, 52) - 1) * 100;
+    if (sinceF <= 26 && px[i] != null && ma40[i] != null && px[i] > ma40[i]) return 4;
+    if (sinceF <= 13 || on[i]) return 3;
+    if (dd <= -7 && nSigns(i) >= 1) return 2;
+    if (dd <= -7) return 1;
+    return 0;
+  };
+  const stages = grid.map((_, i) => stageAt(i));
+  const stageStats = STAGES.map((st, k) => {
+    const idx = stages.map((s, i) => (s === k && tr[i + 26] != null ? i : -1)).filter((i) => i >= 0);
+    const r = idx.map((i) => (tr[i + 26] / tr[i] - 1) * 100);
+    return { ...st, weeks: idx.length, avg26: r.length ? r.reduce((a, b) => a + b, 0) / r.length : null, upShare: r.length ? r.filter((x) => x > 0).length / r.length : null };
+  });
+  const stageNow = stages[n];
+  let since = n; while (since > 0 && stages[since - 1] === stageNow) since--;
   const recentOn = (k) => { for (let j = Math.max(0, n - BOTTOM_RULE.window + 1); j <= n; j++) if (signs[j][k]) return iso(grid[j]); return null; };
   const today = keys.map((k) => ({ key: k, label: BOTTOM_RULE.signs[k].label, explain: BOTTOM_RULE.signs[k].explain, on: signs[n][k], recent: recentOn(k) }));
   const count = today.filter((x) => x.recent).length;
   const lastFire = fires.length ? fires.at(-1) : null;
   return {
     asOf: iso(grid[n]), count, active: on[n], firedRecently: lastFire != null && n - lastFire <= 13, lastSignal: lastFire != null ? iso(grid[lastFire]) : null,
-    today, raw: signs[n].raw, bottoms: graded, signals,
+    today, raw: signs[n].raw,
+    stage: stageNow, stageName: STAGES[stageNow]?.name, stageSince: iso(grid[since]), stageStats,
+    stageHistory: stages.slice(-104).map((x, i) => ({ d: iso(grid[n - 103 + i]), s: x })),
+    drawdown: (tr[n] / hi(tr, n, 52) - 1) * 100, aboveTrend: px[n] != null && ma40[n] != null ? px[n] > ma40[n] : null, ma40: ma40[n], price: px[n], bottoms: graded, signals,
     summary: { bottoms: graded.length, caught: graded.filter((g) => g.caught).length, signals: signals.length, falseStarts: signals.filter((s) => s.falseStart).length,
       avg26: (() => { const v = signals.map((s) => s.after26).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; })() },
     rule: BOTTOM_RULE,

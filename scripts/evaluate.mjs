@@ -17,6 +17,28 @@ import { bottomFinder } from '../src/agents/bottom.js';
 import { DEFAULT_STATE } from '../src/engine.js';
 import { replay, summarizeReplay, agentRecords, ablation, longHistoryTests, componentAblation, appendLedger, verifyLedger, gradeLedger, MODEL_VERSION, CALL_RULES, leanOf } from '../src/agents/evaluate.js';
 
+import { STAGES } from '../src/agents/bottom.js';
+// Opens an issue on the GitHub repo when the bottom & reversal stage changes; GitHub notifies the repo owner.
+async function alertStageChange(from, BF) {
+  const token = process.env.GITHUB_TOKEN, repo = process.env.GITHUB_REPOSITORY;
+  const up = BF.stage > from;
+  const title = `PDI Tracker: ${STAGES[from].name} → ${STAGES[BF.stage].name} (${BF.asOf})`;
+  const body = [
+    `**Bottom & reversal stage changed ${up ? 'up' : 'down'}: ${STAGES[from].name} → ${STAGES[BF.stage].name}.**`, '',
+    STAGES[BF.stage].plain, '',
+    `- Signs showing: ${BF.count} of 4 (3 or more = bottom signal): ${BF.today.filter((x) => x.recent).map((x) => x.label).join(', ') || 'none'}`,
+    `- PDI ${Math.abs(BF.drawdown).toFixed(0)}% below its 1-year high; ${BF.aboveTrend ? 'above' : 'below'} its 40-week average`,
+    `- In past weeks at this stage, PDI was higher 6 months later ${Math.round((BF.stageStats[BF.stage].upShare || 0) * 100)}% of the time (average ${BF.stageStats[BF.stage].avg26?.toFixed(1)}%).`, '',
+    'Details: https://account3832.github.io/pdi-tracker/#bottom', '',
+    '_Automated research alert, not investment advice. Close this issue once read._',
+  ].join('\n');
+  console.log('ALERT:', title);
+  if (!token || !repo) { console.log('No GitHub token; alert not sent.'); return; }
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/issues`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body, labels: ['alert'] }) });
+    console.log(r.ok ? 'Alert issue opened.' : `Alert failed: HTTP ${r.status}`);
+  } catch (e) { console.log('Alert failed:', e.message); }
+}
 const readJson = async (p, fb) => { try { return JSON.parse(await readFile(p, 'utf8')); } catch { return fb; } };
 const DB = 'databranch';
 
@@ -68,9 +90,11 @@ else {
     healthClass: now.healthClass, reversalClass: now.reversalClass,
     priceAtCall: P?.v, navAtCall: N?.v, dataGeneratedAt: data.generatedAt,
     dataIssues: now.agents.quality?.ev?.bad || [],
-    bottomSigns: BF?.count ?? null, bottomSignal: BF ? (BF.active ? 'on' : 'off') : null, bottomRule: BF?.rule.version,
+    bottomSigns: BF?.count ?? null, bottomStage: BF?.stage ?? null, bottomSignal: BF ? (BF.active ? 'on' : 'off') : null, bottomRule: BF?.rule.version,
   };
+  const prevStage = [...ledger].reverse().find((e) => e.bottomStage != null)?.bottomStage;
   const res = await appendLedger(ledger, rec);
+  if (res.added && BF && prevStage != null && prevStage !== BF.stage) await alertStageChange(prevStage, BF);
   ledger = res.entries;
   console.log(res.added ? `Recorded call for ${rec.date}: ${rec.call} (health ${rec.health}, reversal ${rec.reversal})` : `Call for ${rec.date} already recorded; unchanged.`);
 }
