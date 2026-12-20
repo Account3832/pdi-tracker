@@ -185,6 +185,7 @@ function RecordInner({ ev, chain, names }) {
           <li>Weekly replays overlap (each 60-day window shares most days with the next), so {rp?.weeks || 'the'} weeks are far fewer independent tests than they look.</li>
           <li>Hand-entered PIMCO figures (coverage, leverage, return of capital) are only as fresh as the latest report.</li>
           <li>PDI has had very few true credit crises since it launched in 2012, so any accuracy figure rests on a handful of important episodes.</li>
+          <li>On Dec 20, 2026 the rules’ trend piece was switched to PDI’s 40-week average, after that simple rule beat the agents in the held-out test. With it, the rules improved in both periods (held-out 2020–26: +1.8% to +5.6% a year walk-forward; 2012–26: +7.6% to +9.0%). Because the change was made after seeing those results, the held-out period is no longer fully unseen for this piece; only the live record from that date is a clean test.</li>
           <li>Past results, even honest out-of-sample ones, do not guarantee future results.</li>
         </ul>
       </div>

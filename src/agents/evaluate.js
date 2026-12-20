@@ -16,7 +16,7 @@ import { idxAt, DAY, iso } from './store.js';
 import { histModelAt, trIndex, BT_COMPONENTS } from './backtest.js';
 import { mean } from './lib.js';
 
-export const MODEL_VERSION = '2026-12-20';
+export const MODEL_VERSION = '2026-12-20b'; // b: PDI 40-week trend added to the long-history rules
 export const HORIZONS = [20, 60, 120];
 
 import { callOf, CALL_RULES, leanOf } from './calls.js';

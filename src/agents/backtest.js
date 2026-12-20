@@ -29,7 +29,7 @@ export const BT_COMPONENTS = [
   ['exhaust', 'Credit spread exhaustion (Baa)', 0.25],
   ['vix', 'Fear spike fading (VIX)', 0.15],
   ['stress', 'Financial stress easing (St. Louis Fed)', 0.15],
-  ['trend', 'Junk-bond ETF trend', 0.2],
+  ['trend', 'Price trend (PDI vs its 40-week average; HYG 10-week before 2013)', 0.2],
   ['lending', 'Bank lending standards', 0.1],
   ['defaults', 'Delinquency deceleration', 0.1],
   ['recession', 'Sahm recession rule', 0.05],
@@ -70,6 +70,12 @@ export function histModelAt(H, t, drop = []) {
       const ma = mean(w.map((x) => x.v)), ma2 = mean(w2.map((x) => x.v)), now = w.at(-1).v;
       c.trend = now > ma && ma > ma2 ? 1 : now < ma && ma < ma2 ? -1 : 0;
     }
+  }
+  // Once PDI has 40 weeks of history, the trend piece uses PDI itself: above its 40-week average = +1, below = −1.
+  // Added 2026-12-20 after it improved both the held-out (2020–26) and full-period (2012–26) results.
+  if (H.pdi) {
+    const w = windowVals(H.pdi, t, 280);
+    if (w.length >= 38) { const ma = mean(w.map((x) => x.v)); c.trend = w.at(-1).v > ma ? 1 : -1; }
   }
   if (H.sloos) {
     const a = lastAt(H.sloos, t), b = lastAt(H.sloos, t - 95 * DAY);
