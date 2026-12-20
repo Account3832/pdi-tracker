@@ -1,0 +1,20 @@
+[
+ {
+  "date": "2026-12-18",
+  "recordedAt": "2026-12-20T22:36:05.076Z",
+  "modelVersion": "2026-12-20",
+  "call": "neutral",
+  "lean": -1,
+  "health": 49,
+  "reversal": 29,
+  "confidence": 0.802,
+  "healthClass": "Weak",
+  "reversalClass": "Early stabilization",
+  "priceAtCall": 13.43,
+  "navAtCall": 14.32,
+  "dataGeneratedAt": "2026-12-20T22:35:44.728Z",
+  "dataIssues": [],
+  "prevHash": "genesis",
+  "hash": "4ba2d523a65e367b8a0ab1f8c9d0cfac4d6c8da48090aa98e883edd25d019ccb"
+ }
+]
