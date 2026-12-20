@@ -9,6 +9,7 @@ import Quant from './Quant.jsx';
 import Intelligence from './Intelligence.jsx';
 import Diary from './Diary.jsx';
 import Record from './Record.jsx';
+import BottomFinder from './BottomFinder.jsx';
 import { DataBanner, SourceTag, QualityMonitor } from './Quality.jsx';
 import { FUND_FACTS } from './agents/facts.js';
 import { Gloss, GlossTip, TERMS, Defs } from './Jargon.jsx';
@@ -400,6 +401,7 @@ function AppInner() {
         {/* TURNAROUND */}
         <section id="turnaround" className="section">
           <SectionHead eyebrow="Turnaround tracker" title="Is a turnaround coming, and how close are we?" text="Tracks every day the signals credit specialists watch for a turn: spreads, the riskiest bonds, bank lending, Fed policy, stress indexes, fear and defaults." plain="One number from 0 to 100 that tracks signs of a turnaround in the markets PDI depends on. Under 30: still getting worse. 45–55: balanced, no clear direction. Over 70: clearly improving. It updates every weekday, so you can watch it move over time. It is not a buy or sell signal." />
+          <BottomFinder />
           <Turnaround data={liveData} s={s} d={d} />
         </section>
 

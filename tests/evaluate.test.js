@@ -122,3 +122,21 @@ describe('data quality', () => {
     expect(R.quality.ev.bad.length).toBeGreaterThan(0);
   });
 });
+
+import { bottomFinder, signsOnGrid, weeklyGrid, trOnGrid, bottomFires } from '../src/agents/bottom.js';
+describe('bottom finder', () => {
+  it('runs on long history and never uses later data for an earlier week', () => {
+    const h = makeHistory(); const st = makeStore(makeData(), {}, h);
+    const B = bottomFinder(st.H);
+    expect(B).not.toBeNull();
+    expect(B.count).toBeGreaterThanOrEqual(0); expect(B.count).toBeLessThanOrEqual(4);
+    const grid = weeklyGrid(st.H), tr = trOnGrid(st.H.pdi, st.H.pdiDiv, grid);
+    const a = bottomFires(signsOnGrid(st.H, grid, tr)).on;
+    const h2 = makeHistory();
+    for (const k of Object.keys(h2.series)) for (const p of h2.series[k]) if (p[0] >= '2019-01-01') p[1] *= 1.5;
+    const st2 = makeStore(makeData(), {}, h2), tr2 = trOnGrid(st2.H.pdi, st2.H.pdiDiv, grid);
+    const b = bottomFires(signsOnGrid(st2.H, grid, tr2)).on;
+    const cut = grid.findIndex((t) => t >= Date.parse('2018-12-01'));
+    expect(b.slice(0, cut)).toEqual(a.slice(0, cut));
+  });
+});

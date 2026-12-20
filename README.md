@@ -105,3 +105,7 @@ Run `npm test` for the unit tests.
 - **Calls:** defined in `src/agents/calls.js` and graded on PDI total return (with distributions) versus SOFR cash after 20, 60 and 120 trading days.
 - **Evaluation** (`npm run evaluate`, runs in CI): a weekly replay with point-in-time data, calibration, per-agent ablation, and long-history walk-forward and held-out tests against buy-and-hold, a 40-week trend rule, discount-only and spread-only rules, with 0.10% per switch. Output: `public/evaluation.json`.
 - **Ledger:** each run appends today's call to `ledger.json` with a SHA-256 hash chain and commits it, with `audit.json`, to the `data` branch. The site re-verifies the chain in the browser.
+
+## Bottom finder
+
+`src/agents/bottom.js`: a weekly rule that signals when at least 3 of 4 signs appear within 4 weeks: Baa spread easing from a stressed level, the VIX falling 20%+ from a spike above 25, the St. Louis Fed stress index easing from above 1, and PDI's total return bouncing 3%+ after a 7%+ fall. Settings were chosen on HYG 2007–2019 and tested on HYG 2020–2026 and on PDI 2012–2026. Every daily ledger entry records how many signs are showing.

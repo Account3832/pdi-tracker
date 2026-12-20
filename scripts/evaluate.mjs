@@ -13,6 +13,7 @@ import { makeStore } from '../src/agents/store.js';
 import { report } from '../src/agents/cio.js';
 import { ALL_AGENTS } from '../src/agents/cio.js';
 import { figureStatus, KEY_FIGURES } from '../src/agents/helpers.js';
+import { bottomFinder } from '../src/agents/bottom.js';
 import { DEFAULT_STATE } from '../src/engine.js';
 import { replay, summarizeReplay, agentRecords, ablation, longHistoryTests, componentAblation, appendLedger, verifyLedger, gradeLedger, MODEL_VERSION, CALL_RULES, leanOf } from '../src/agents/evaluate.js';
 
@@ -51,6 +52,8 @@ const evaluation = {
 // Today's call, made with the fresh evaluation available to the referee
 ctx.evaluation = evaluation;
 const now = report(store, store.tNow, ctx);
+const BF = bottomFinder(store.H);
+evaluation.bottomFinder = BF && { summary: BF.summary, bottoms: BF.bottoms, signals: BF.signals, asOf: BF.asOf, count: BF.count, active: BF.active };
 const P = store.S.price.at(-1), N = store.S.nav?.at(-1);
 
 if (!existsSync(DB)) await mkdir(DB, { recursive: true });
@@ -65,6 +68,7 @@ else {
     healthClass: now.healthClass, reversalClass: now.reversalClass,
     priceAtCall: P?.v, navAtCall: N?.v, dataGeneratedAt: data.generatedAt,
     dataIssues: now.agents.quality?.ev?.bad || [],
+    bottomSigns: BF?.count ?? null, bottomSignal: BF ? (BF.active ? 'on' : 'off') : null, bottomRule: BF?.rule.version,
   };
   const res = await appendLedger(ledger, rec);
   ledger = res.entries;

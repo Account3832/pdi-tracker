@@ -315,11 +315,31 @@ async function main() {
     if (sources.y2?.source?.startsWith('FRED')) check('y2', t.y2, 'US Treasury daily yield curve', 0.03);
     if (sources.y10?.source?.startsWith('FRED')) check('y10', t.y10, 'US Treasury daily yield curve', 0.03);
   } catch (e) { checks.y2 = checks.y10 = { status: 'unchecked', with: 'US Treasury', note: String(e.message || e) }; }
-  try {
-    const csv = await get('https://stooq.com/q/d/l/?s=pdi.us&i=d');
-    const rows = csv.trim().split(/\r?\n/).slice(1).map((l) => l.split(',')).filter((c) => c.length >= 5).map((c) => [c[0], parseFloat(c[4])]).filter((r) => Number.isFinite(r[1]));
-    check('price', rows, 'Stooq (PDI close)', 0.5, true);
-  } catch (e) { checks.price = { status: 'unchecked', with: 'Stooq', note: String(e.message || e) }; }
+  // PDI price: second source is Nasdaq's own quote history, with Stooq as a fallback
+  {
+    const tries = [
+      ['Nasdaq (PDI close)', async () => {
+        const from = isoDay(new Date(Date.now() - 40 * 864e5)), to = isoDay(new Date());
+        const res = await fetch(`https://api.nasdaq.com/api/quote/PDI/historical?assetclass=stocks&fromdate=${from}&todate=${to}&limit=60`, { headers: { ...UA, Accept: 'application/json, text/plain, */*', Origin: 'https://www.nasdaq.com', Referer: 'https://www.nasdaq.com/' }, signal: AbortSignal.timeout(20000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const j = await res.json();
+        const rows = (j?.data?.tradesTable?.rows || []).map((r) => { const [m, d, y] = String(r.date).split('/'); return [`${y}-${m}-${d}`, parseFloat(String(r.close).replace(/[$,]/g, ''))]; }).filter((r) => Number.isFinite(r[1]));
+        if (!rows.length) throw new Error('no rows');
+        return rows.reverse();
+      }],
+      ['Stooq (PDI close)', async () => {
+        const csv = await get('https://stooq.com/q/d/l/?s=pdi.us&i=d');
+        const rows = csv.trim().split(/\r?\n/).slice(1).map((l) => l.split(',')).filter((c) => c.length >= 5).map((c) => [c[0], parseFloat(c[4])]).filter((r) => Number.isFinite(r[1]));
+        if (!rows.length) throw new Error('no rows');
+        return rows;
+      }],
+    ];
+    const errs = [];
+    for (const [name, fn] of tries) {
+      try { check('price', await fn(), name, 0.5, true); break; } catch (e) { errs.push(`${name}: ${e.message || e}`); }
+    }
+    if (!checks.price) checks.price = { status: 'unchecked', with: 'Nasdaq / Stooq', note: errs.join('; ') };
+  }
   for (const [k, sym, name, tol, pct] of [['vix', '%5EVIX', 'Yahoo ^VIX', 0.6, false], ['spx', '%5EGSPC', 'Yahoo ^GSPC', 0.3, true]]) {
     if (!sources[k]?.source?.startsWith('FRED')) continue;
     try { check(k, await yahooPrice(sym, '1mo'), name, tol, pct); } catch (e) { checks[k] = { status: 'unchecked', with: name, note: String(e.message || e) }; }
