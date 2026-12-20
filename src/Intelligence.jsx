@@ -71,7 +71,7 @@ function AgentCardInner({ a, open, onToggle, acc }) {
       <div className="ai-agent-meta">
         <span>Confidence {Math.round(a.confidence * 100)}%{a.confidence < a.confidence0 - 0.01 ? ` (was ${Math.round(a.confidence0 * 100)}% before challenges)` : ''}</span>
         {a.challengesIn.length > 0 && <span>· challenged {a.challengesIn.length}×</span>}
-        {acc?.hitRate != null && <span>· past calls right {Math.round(acc.hitRate * 100)}% ({acc.calls})</span>}
+        {acc?.hitRate != null && <span>· its direction matched PDI vs cash {Math.round(acc.hitRate * 100)}% of {acc.calls} past weeks (in-sample)</span>}
       </div>
       {open && (
         <div className="ai-agent-body">
@@ -105,6 +105,7 @@ function AgentCardInner({ a, open, onToggle, acc }) {
 
 function IntelligenceInner({ data, s }) {
   const [hist, setHist] = useState(null);
+  const [ev, setEv] = useState(null);
   const [histErr, setHistErr] = useState(false);
   const [view, setView] = useState('daily');
   const [open, setOpen] = useState({});
@@ -116,15 +117,17 @@ function IntelligenceInner({ data, s }) {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
       .then(setHist)
       .catch(() => setHistErr(true));
+    fetch(`./evaluation.json?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then(setEv).catch(() => {});
   }, [data]);
 
   const lev = s.leverage ?? FUND_FACTS.leverage.value;
   const I = useMemo(() => {
     if (!data?.series?.oas) return null;
     const store = makeStore(data, s, hist);
-    const ctx = { state: s, leverage: lev, news: data.news || [], H: store.H };
+    const quality = { sources: data.sources, checks: data.checks, anomalies: data.anomalies, generatedAt: data.generatedAt };
+    const ctx = { state: s, leverage: lev, news: data.news || [], H: store.H, quality, evaluation: ev };
     return { ...intelligence(store, ctx), store };
-  }, [data, hist, lev, s.coverage, s.repoSpread, s.monthlyDist]);
+  }, [data, hist, ev, lev, s.coverage, s.repoSpread, s.monthlyDist]);
   const BT = useMemo(() => (I && hist ? backtest(I.store.H) : null), [I, hist]);
 
   if (!I) return <div className="empty">The agents start once the data feed has loaded.</div>;
@@ -133,8 +136,9 @@ function IntelligenceInner({ data, s }) {
   const series = view === 'daily' ? I.daily : view === 'weekly' ? I.weekly : I.weekly.filter((_, i, arr) => (arr.length - 1 - i) % 4 === 0);
   const prev = series.at(-2);
   const changes = changesSince(n, prev);
-  const accBy = Object.fromEntries((n.accuracy || []).map((x) => [x.id, x]));
-  const order = ['credit', 'spreads', 'portfolio', 'rates', 'mortgage', 'valuation', 'distribution', 'leverage', 'technical', 'macro', 'stress', 'conflicts', 'early', 'pattern', 'skeptic'];
+  const accList = ev?.agentRecords?.length ? ev.agentRecords : n.accuracy || [];
+  const accBy = Object.fromEntries(accList.map((x) => [x.id, x]));
+  const order = ['credit', 'spreads', 'portfolio', 'rates', 'mortgage', 'valuation', 'distribution', 'leverage', 'technical', 'macro', 'stress', 'conflicts', 'early', 'pattern', 'skeptic', 'quality', 'baserate', 'referee'];
   const events = upcomingEvents(I.store.tNow);
   const stress = A.stress?.scenarios || [];
   const pat = A.pattern?.pattern;
@@ -149,7 +153,8 @@ function IntelligenceInner({ data, s }) {
           <p className="ai-narrative">{n.narrative}</p>
           <Defs texts={[n.narrative]} title="What the words in this briefing mean" />
           <div className="ai-brief-meta">
-            <span>Confidence <b>{Math.round(n.confidence * 100)}%</b></span>
+            <span>Today’s call: <b>{{ constructive: 'Constructive', bearish: 'Cautious', neutral: 'Neutral' }[n.call] || 'Neutral'}</b> (<a href="#record">rules and track record</a>)</span>
+            <span>Confidence <b>{Math.round(n.confidence * 100)}%</b> <span className="muted">(how complete, fresh and consistent the evidence is, not the chance of being right)</span></span>
             <span>{n.agreement.up} agents improving · {n.agreement.dn} deteriorating · {n.agreement.flat} stable</span>
             <span>{n.challenges.length} challenges in the debate round</span>
           </div>
@@ -365,9 +370,9 @@ function IntelligenceInner({ data, s }) {
       <div className="ai-grid2">
         <div className="panel">
           <h3>Agent track record</h3>
-          <p className="muted small">How often each agent’s direction matched PDI’s total return over the next 3 months, checked weekly over the past ~2 years. One credit cycle at most, so treat it as a rough check, not proof.</p>
+          <p className="muted small">How often each agent’s direction matched whether PDI beat cash over the next 60 trading days (about 3 months), checked weekly over the past ~2 years, counting distributions. This is in-sample and covers one credit cycle at most, so it is a rough check, not proof. The full graded record, with benchmarks and held-out tests, is in <a href="#record">Track record</a>.</p>
           <div className="table-scroll"><table className="ai-table"><thead><tr><th>Agent</th><th>Calls</th><th>Right</th><th>Confidence today</th></tr></thead>
-            <tbody>{(n.accuracy || []).filter((x) => A[x.id]).map((x) => <tr key={x.id}><td>{A[x.id].short}</td><td>{x.calls}</td><td>{x.hitRate == null ? 'too few' : `${Math.round(x.hitRate * 100)}%`}</td><td>{Math.round(A[x.id].confidence * 100)}%</td></tr>)}</tbody>
+            <tbody>{accList.filter((x) => A[x.id]).map((x) => <tr key={x.id}><td>{A[x.id].short}</td><td>{x.calls}</td><td>{x.hitRate == null ? 'too few' : `${Math.round(x.hitRate * 100)}%`}</td><td>{Math.round(A[x.id].confidence * 100)}%</td></tr>)}</tbody>
           </table></div>
         </div>
         <div className="panel">

@@ -72,7 +72,7 @@ All calculations, the parser and the regime rules live in `src/engine.js` as pla
 
 ## Multi-agent credit intelligence (Agents section)
 
-`src/agents/` holds 15 agents that each investigate PDI from one perspective, using only the data they declare:
+`src/agents/` holds 18 agents (11 specialists and 7 helpers) that each investigate PDI from one perspective, using only the data they declare:
 
 | # | Agent | Looks at |
 |---|---|---|
@@ -97,3 +97,11 @@ agents that share data as one vote. `facts.js` holds figures from PIMCO reports 
 after each report. `backtest.js` replays a long-history version of the reversal logic weekly since 2008 using `public/history.json`.
 
 Run `npm test` for the unit tests.
+
+## Data integrity, track record and ledger
+
+- **Cross-checks:** every run compares Treasury yields with the US Treasury's own file, PDI's price with Stooq, VIX and the S&P 500 with Yahoo, and the junk yield with spread + Treasury. Each figure gets a status: verified, single source, stale, conflict, unusual move or missing. Figures carried over from a failed download keep their original date and are marked stale.
+- **New agents:** the Data quality auditor challenges conclusions built on weak figures, the Outside view agent supplies base rates (how often PDI beats cash anyway), and the Referee downgrades agents whose past record or ablation result is poor.
+- **Calls:** defined in `src/agents/calls.js` and graded on PDI total return (with distributions) versus SOFR cash after 20, 60 and 120 trading days.
+- **Evaluation** (`npm run evaluate`, runs in CI): a weekly replay with point-in-time data, calibration, per-agent ablation, and long-history walk-forward and held-out tests against buy-and-hold, a 40-week trend rule, discount-only and spread-only rules, with 0.10% per switch. Output: `public/evaluation.json`.
+- **Ledger:** each run appends today's call to `ledger.json` with a SHA-256 hash chain and commits it, with `audit.json`, to the `data` branch. The site re-verifies the chain in the browser.

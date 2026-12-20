@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 import { clamp, mean, std, bp, pc, longDate } from './lib.js';
 import { DAY, idxAt } from './store.js';
+import { FUND_FACTS, daysSince } from './facts.js';
 
 const sgn = (x, th) => (x == null ? 0 : x > th ? 1 : x < -th ? -1 : 0);
 function builder() {
@@ -249,3 +250,109 @@ export const HELPERS = [
     },
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Agents added after the external review: they check the evidence itself.
+// ---------------------------------------------------------------------------
+export const KEY_FIGURES = { price: 'PDI price', nav: 'PDI NAV', oas: 'Junk spread', hyYield: 'Junk yield', y2: '2-year rate', y10: '10-year rate', vix: 'VIX', sofr: 'SOFR', ccc: 'CCC spread', bb: 'BB spread', igOas: 'Investment-grade spread' };
+const bizDaysBetween = (a, b) => { let n = 0; for (let t = a + 864e5; t <= b; t += 864e5) { const d = new Date(t).getUTCDay(); if (d && d !== 6) n++; } return n; };
+
+export function figureStatus(q, k) {
+  const src = q.sources?.[k], chk = q.checks?.[k], an = q.anomalies?.[k];
+  if (!src || !src.ok) return { status: 'failed', note: src?.error || 'not downloaded' };
+  const lastT = src.last ? new Date(src.last + 'T00:00:00Z').getTime() : null;
+  const genT = q.generatedAt ? new Date(q.generatedAt).getTime() : Date.now();
+  const age = lastT ? bizDaysBetween(lastT, genT) : null;
+  if (src.carried) return { status: 'stale', note: `today’s download failed; showing data last retrieved ${src.retrievedAt ? src.retrievedAt.slice(0, 10) : 'earlier'}`, age };
+  if (age != null && age > 4) return { status: 'stale', note: `latest reading is ${age} business days old`, age };
+  if (chk?.status === 'conflict') return { status: 'conflict', note: `differs from ${chk.with}${chk.diff != null ? ` by ${chk.diff}${chk.unit === '%' ? '%' : ''}` : ''}`, age };
+  if (an) return { status: 'abnormal', note: `unusually large move (${an.change}) on ${an.date}; check before relying on it`, age };
+  if (chk?.status === 'verified' || chk?.status === 'consistent') return { status: 'verified', note: `matches ${chk.with}`, age };
+  return { status: 'single source', note: 'no independent second source checked', age };
+}
+
+HELPERS.push(
+  {
+    id: 'quality', n: 17, name: 'Data quality auditor', short: 'Data quality', helper: true,
+    perspective: 'Trusts nothing until it is checked: are the numbers fresh, do they match a second source, and are the hand-entered PIMCO figures up to date?',
+    uses: [], group: null, cluster: null, reliability: 0.8,
+    run(v, ctx) {
+      const b = builder();
+      const q = ctx.quality;
+      if (!q) return b.done({ score: null, reversal: null, direction: 0, headline: 'No data-quality information available.' });
+      const st = Object.fromEntries(Object.keys(KEY_FIGURES).map((k) => [k, figureStatus(q, k)]));
+      const by = (s) => Object.entries(st).filter(([, x]) => x.status === s).map(([k]) => KEY_FIGURES[k]);
+      const ver = by('verified'), single = by('single source'), stale = by('stale'), conf = by('conflict'), abn = by('abnormal'), failed = by('failed');
+      b.step('Are today’s key numbers fresh?', stale.length || failed.length ? `Not all: ${[...stale, ...failed].join(', ')} ${stale.length + failed.length === 1 ? 'is' : 'are'} stale or missing.` : 'Yes: every key figure updated on the latest market day.', stale.length || failed.length ? -1 : 1);
+      b.step('Do they match a second, independent source?', `${ver.length} checked and matching (${ver.join(', ') || 'none'}). ${conf.length ? `Conflicts: ${conf.join(', ')}.` : 'No conflicts.'} ${single.length ? `${single.length} come from a single source with no free second source to check against (${single.join(', ')}).` : ''}`, conf.length ? -1 : 0);
+      b.step('Any suspicious jumps?', abn.length ? `${abn.join(', ')} moved far more than usual in one day; this could be real news or a data error.` : 'No unusually large one-day moves.', abn.length ? -1 : 0);
+      const manual = [
+        ['Payout coverage (PIMCO income report)', FUND_FACTS.unii.asOf, 45],
+        ['Holdings mix (annual report)', FUND_FACTS.allocation.asOf, 200],
+        ['Leverage', FUND_FACTS.leverage.asOf, 45],
+      ].map(([name, d, limit]) => ({ name, d, age: daysSince(d, v.t), limit }));
+      const old = manual.filter((m) => m.age > m.limit);
+      b.step('Are the hand-entered PIMCO figures current?', manual.map((m) => `${m.name}: as of ${m.d} (${m.age} days ago${m.age > m.limit ? ', due for an update' : ''})`).join('; ') + '.', old.length ? -1 : 0);
+      const bad = new Set(Object.entries(st).filter(([, x]) => ['stale', 'conflict', 'abnormal', 'failed'].includes(x.status)).map(([k]) => k));
+      Object.assign(b.r.ev, { status: st, bad: [...bad], oldManual: old });
+      const score = Math.round(100 * (ver.length + 0.7 * single.length) / Object.keys(KEY_FIGURES).length) - 10 * old.length;
+      return b.done({ score: Math.max(0, score), reversal: null, direction: 0, headline: `${ver.length} of ${Object.keys(KEY_FIGURES).length} key figures are confirmed by a second source, ${single.length} rely on one source${stale.length + failed.length ? `, and ${stale.length + failed.length} are stale or missing` : ''}${conf.length ? `; ${conf.length} conflict with another source` : ''}. ${old.length ? `${old.length} hand-entered PIMCO figure${old.length > 1 ? 's are' : ' is'} out of date.` : 'Hand-entered PIMCO figures are current.'}` });
+    },
+  },
+  {
+    id: 'referee', n: 18, name: 'Track-record referee', short: 'Referee', helper: true,
+    perspective: 'Judges agents by results, not arguments: how often each one’s past calls matched what PDI actually did next.',
+    uses: [], group: null, cluster: null, reliability: 0.6,
+    run(v, ctx) {
+      const b = builder();
+      const ev = ctx.evaluation;
+      if (!ev?.agentRecords) return b.done({ score: null, reversal: null, direction: 0, headline: 'No track record has been computed yet.' });
+      const rec = ev.agentRecords.filter((r) => r.hitRate != null);
+      const good = rec.filter((r) => r.hitRate >= 0.55).sort((a, z) => z.hitRate - a.hitRate);
+      const poor = rec.filter((r) => r.hitRate < 0.45).sort((a, z) => a.hitRate - z.hitRate);
+      const nm = (id) => ctx.names?.[id] || id;
+      b.step('Whose past calls held up?', good.length ? good.map((r) => `${nm(r.id)} ${Math.round(r.hitRate * 100)}% of ${r.calls}`).join('; ') + '.' : 'No agent was right clearly more than half the time.', 0);
+      b.step('Whose did not?', poor.length ? poor.map((r) => `${nm(r.id)} ${Math.round(r.hitRate * 100)}% of ${r.calls}`).join('; ') + '. Their conclusions are discounted.' : 'No agent was clearly worse than a coin flip.', 0);
+      const ab = (ev.ablation || []).filter((x) => x.effect != null);
+      const helps = ab.filter((x) => x.effect > 0.02).map((x) => nm(x.id)), hurts = ab.filter((x) => x.effect < -0.02).map((x) => nm(x.id));
+      if (ab.length) b.step('Does each agent improve the final call?', `Removing ${helps.join(', ') || 'no agent'} made the call less accurate (they add value); removing ${hurts.join(', ') || 'no agent'} made it more accurate (they add noise).`, 0);
+      b.est(`Based on a replay of ${ev.replay?.weeks || '?'} weekly calls from ${ev.replay?.from || '?'} to ${ev.replay?.to || '?'}. This period was seen while the rules were designed, so it is a sanity check, not proof.`, 0);
+      Object.assign(b.r.ev, { poor: poor.map((r) => r.id), hurts: ab.filter((x) => x.effect < -0.02).map((x) => x.id), records: rec });
+      return b.done({ score: null, reversal: null, direction: 0, headline: `${good.length} agent${good.length === 1 ? ' has' : 's have'} a better-than-even record and ${poor.length} worse-than-even over the replay period; the poor performers’ conclusions are given less weight.` });
+    },
+  },
+  {
+    id: 'baserate', n: 19, name: 'Outside view (base rates)', short: 'Base rates', helper: true,
+    perspective: 'Before any story, asks how often PDI has actually beaten cash from situations like today, using only past data.',
+    uses: ['price', 'nav', 'pdiDiv', 'sofr'], group: null, cluster: 'baserate', reliability: 0.45,
+    run(v) {
+      const b = builder();
+      const P = v.rows('price', 2000), N = new Map(v.rows('nav', 2000).map((x) => [x.d, x.v]));
+      const D = v.rows('pdiDiv', 400), R = v.rows('sofr', 2000);
+      const H = 60;
+      if (P.length < H + 260) return b.done({ score: null, reversal: null, direction: 0, headline: 'Not enough price history for base rates.' });
+      // cumulative distributions by price index
+      let di = 0, cum = 0; const cumDiv = P.map((p) => { while (di < D.length && D[di].t <= p.t) cum += D[di++].v; return cum; });
+      const sofrAt = (t) => { let j = R.length - 1; while (j > 0 && R[j].t > t) j--; return R[j]?.v ?? 4; };
+      const prem = P.map((p) => (N.has(p.d) ? (p.v / N.get(p.d) - 1) * 100 : null));
+      const zAt = (i) => { const w = prem.slice(Math.max(0, i - 251), i + 1).filter((x) => x != null); if (w.length < 100 || prem[i] == null) return null; const m = mean(w), s = std(w) || 1; return (prem[i] - m) / s; };
+      const out = [];
+      for (let i = 260; i + H < P.length; i++) {
+        const tr = ((P[i + H].v + cumDiv[i + H] - cumDiv[i]) / P[i].v - 1) * 100;
+        const cash = ((1 + sofrAt(P[i].t) / 100) ** (H / 252) - 1) * 100;
+        out.push({ z: zAt(i), beat: tr > cash });
+      }
+      if (out.length < 20) return b.done({ score: null, reversal: null, direction: 0, headline: 'Not enough price history for base rates.' });
+      const base = out.filter((x) => x.beat).length / out.length;
+      const zNow = zAt(P.length - 1);
+      const sim = zNow == null ? [] : out.filter((x) => x.z != null && Math.abs(x.z - zNow) <= 0.75);
+      const cond = sim.length ? sim.filter((x) => x.beat).length / sim.length : null;
+      b.step('How often has PDI beaten cash over 60 trading days?', `${Math.round(base * 100)}% of the time (${out.length} starting days, price plus distributions vs SOFR). Any forecast should beat this simple base rate.`, 0);
+      if (cond != null) b.step('And from a discount as unusual as today’s?', `When PDI’s discount was similarly far from its 1-year norm (z within ±0.75 of today’s ${zNow.toFixed(1)}), it beat cash ${Math.round(cond * 100)}% of the time (${sim.length} days, overlapping periods, so fewer independent cases than it looks).`, cond > base + 0.1 ? 1 : cond < base - 0.1 ? -1 : 0);
+      b.est('Base rates describe the past mix of conditions; they do not know about today’s news.', 0);
+      const r = cond ?? base;
+      Object.assign(b.r.ev, { base, cond, n: sim.length, zNow });
+      return b.done({ score: null, reversal: Math.max(0, Math.min(1, (r - 0.3) / 0.5)), direction: r > 0.62 ? 1 : r < 0.42 ? -1 : 0, headline: `Outside view: PDI has beaten cash over 60 trading days ${Math.round(base * 100)}% of the time${cond != null ? `, and ${Math.round(cond * 100)}% of the time from a discount like today’s (${sim.length} days)` : ''}. Calls that disagree with this need strong evidence.` });
+    },
+  },
+);

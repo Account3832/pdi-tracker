@@ -36,7 +36,7 @@ export const BT_COMPONENTS = [
 ];
 
 // Score (0-100) and components at time t, from history only
-export function histModelAt(H, t) {
+export function histModelAt(H, t, drop = []) {
   const c = {};
   const baaW = H.baa ? windowVals(H.baa, t, 182) : [];
   const baaN = H.baa ? lastAt(H.baa, t) : null;
@@ -87,12 +87,12 @@ export function histModelAt(H, t) {
     if (a) c.recession = a.v >= 0.5 && (!b || a.v >= b.v) ? -1 : b && b.v >= 0.5 && a.v < b.v ? 0.5 : 0;
   }
   let s = 0, w = 0;
-  for (const [k, , wt] of BT_COMPONENTS) if (c[k] != null) { s += wt * c[k]; w += wt; }
+  for (const [k, , wt] of BT_COMPONENTS) if (c[k] != null && !drop.includes(k)) { s += wt * c[k]; w += wt; }
   return { score: w ? Math.round(50 + 50 * (s / w)) : null, comp: c, gate };
 }
 
 // Weekly total-return index (price + distributions) on a weekly grid
-function trIndex(px, divs, grid) {
+export function trIndex(px, divs, grid) {
   const out = []; let idx = 1, prev = null;
   for (const t of grid) {
     const p = lastAt(px, t);

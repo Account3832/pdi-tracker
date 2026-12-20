@@ -7,6 +7,7 @@ import { HELPERS } from './helpers.js';
 import { view, freshness, DAY, iso, idxAt } from './store.js';
 import { clamp, mean, std, bp, pc, longDate } from './lib.js';
 import { FUND_FACTS, FOMC_2027, FOMC_SOURCE } from './facts.js';
+import { callOf, CALL_RULES } from './calls.js';
 
 export const ALL_AGENTS = [...AGENTS, ...HELPERS];
 const byId = Object.fromEntries(ALL_AGENTS.map((a) => [a.id, a]));
@@ -16,6 +17,7 @@ const byId = Object.fromEntries(ALL_AGENTS.map((a) => [a.id, a]));
 // ---------------------------------------------------------------------------
 export function investigate(store, t, ctx, skip = []) {
   const out = {};
+  if (!ctx.names) ctx.names = Object.fromEntries(ALL_AGENTS.map((a) => [a.id, a.short]));
   for (const a of ALL_AGENTS) {
     if (skip.includes(a.id)) continue;
     const v = view(store, t, a.uses, a.id);
@@ -24,7 +26,7 @@ export function investigate(store, t, ctx, skip = []) {
     const fr = freshness(store, a.uses.filter((k) => !k.startsWith('H:') && !k.startsWith('b_')), t);
     const avail = fr.length ? fr.filter((f) => f.status === 'fresh').length / fr.length : 1;
     const conf = clamp(0.35 + 0.65 * avail - 0.04 * (rep.missing?.length || 0), 0.1, 1);
-    out[a.id] = { ...rep, id: a.id, n: a.n, name: a.name, short: a.short, perspective: a.perspective, reliability: a.reliability, cluster: a.cluster, group: a.group, helper: !!a.helper, freshness: fr, confidence: conf, confidence0: conf, challengesIn: [], challengesOut: [] };
+    out[a.id] = { ...rep, uses: a.uses, id: a.id, n: a.n, name: a.name, short: a.short, perspective: a.perspective, reliability: a.reliability, cluster: a.cluster, group: a.group, helper: !!a.helper, freshness: fr, confidence: conf, confidence0: conf, challengesIn: [], challengesOut: [] };
   }
   return out;
 }
@@ -103,6 +105,37 @@ const RULES = [
   },
 ];
 
+// Challenges from the agents added after the external review
+RULES.push(
+  (R) => {
+    const q = R.quality; if (!q?.ev?.bad?.length) return null;
+    const bad = new Set(q.ev.bad);
+    return Object.values(R).filter((x) => x.id !== 'quality' && x.uses?.some((k) => bad.has(k))).map((x) => {
+      const keys = x.uses.filter((k) => bad.has(k));
+      return { from: 'quality', to: x.id, strength: 0.5, claim: firstSentence(x.headline).replace(/\.$/, ''), objection: `Part of this conclusion rests on data that is stale, missing, conflicting or unusual today (${keys.map((k) => q.ev.status[k]?.note ? `${k}: ${q.ev.status[k].note}` : k).join('; ')}).` };
+    });
+  },
+  (R) => {
+    const q = R.quality, d = R.distribution; if (!q || !d || !q.ev.oldManual?.some((m) => m.name.startsWith('Payout'))) return null;
+    const m = q.ev.oldManual.find((x) => x.name.startsWith('Payout'));
+    return { from: 'quality', to: 'distribution', strength: 0.4, claim: 'the payout coverage figure', objection: `The verified coverage figure is ${m.age} days old; PIMCO publishes monthly, so a newer number likely exists.` };
+  },
+  (R) => {
+    const r = R.referee; if (!r?.ev) return null;
+    const ids = [...new Set([...(r.ev.poor || []), ...(r.ev.hurts || [])])].filter((id) => R[id]);
+    return ids.map((id) => {
+      const rec = r.ev.records?.find((x) => x.id === id);
+      return { from: 'referee', to: id, strength: 0.4, claim: firstSentence(R[id].headline).replace(/\.$/, ''), objection: rec ? `Over the replay period this agent’s calls matched PDI’s next-60-day result only ${Math.round(rec.hitRate * 100)}% of the time (${rec.calls} calls).` : 'Removing this agent made past calls more accurate.' };
+    });
+  },
+  (R) => {
+    const br = R.baserate; if (!br?.ev) return null;
+    const r = br.ev.cond ?? br.ev.base; if (r == null) return null;
+    const dir = r >= 0.7 ? 1 : r <= 0.35 ? -1 : 0; if (!dir) return null;
+    return ['credit', 'spreads', 'valuation', 'technical'].filter((id) => R[id]?.direction === -dir).map((id) => ({ from: 'baserate', to: id, strength: 0.35, claim: R[id].direction > 0 ? 'conditions are improving' : 'conditions are deteriorating', objection: `From situations like today, PDI ${dir > 0 ? 'beat' : 'trailed'} cash over 60 trading days ${Math.round((dir > 0 ? r : 1 - r) * 100)}% of the time. The opposite view needs strong evidence.` }));
+  },
+);
+
 export function challengeRound(R) {
   const all = [];
   for (const rule of RULES) {
@@ -141,9 +174,9 @@ export const HEALTH_WEIGHTS = [
 ];
 export const HEALTH_CLASSES = [[80, 'Strong'], [65, 'Healthy'], [50, 'Mixed'], [35, 'Weak'], [0, 'Severe deterioration']];
 export const REVERSAL_CLASSES = [[85, 'Broad-based recovery evidence'], [70, 'Strong reversal evidence'], [50, 'Potential reversal'], [25, 'Early stabilization'], [0, 'No meaningful reversal evidence']];
-export const classOf = (s, C) => (s == null ? '—' : C.find(([th]) => s >= th)[1]);
+export const classOf = (s, C) => (s == null || !Number.isFinite(s) ? '—' : (C.find(([th]) => s >= th) || C.at(-1))[1]);
 // How much to trust each independent line of evidence (agents in one cluster share data, so they count once)
-export const CLUSTER_RELIABILITY = { credit: 0.9, fund: 0.6, portfolio: 0.55, mortgage: 0.45, rates: 0.5, technical: 0.3, macro: 0.5, history: 0.35, early: 0.6, skeptic: 0.5 };
+export const CLUSTER_RELIABILITY = { baserate: 0.45, credit: 0.9, fund: 0.6, portfolio: 0.55, mortgage: 0.45, rates: 0.5, technical: 0.3, macro: 0.5, history: 0.35, early: 0.6, skeptic: 0.5 };
 
 export function scores(R) {
   let tot = 0, wsum = 0;
@@ -162,7 +195,7 @@ export function scores(R) {
   // Reversal: one vote per independent cluster, weighted by reliability and confidence
   const clusters = {};
   for (const r of Object.values(R)) {
-    if (r.reversal == null || !r.cluster || !CLUSTER_RELIABILITY[r.cluster]) continue;
+    if (r.reversal == null || !Number.isFinite(r.reversal) || !r.cluster || !CLUSTER_RELIABILITY[r.cluster]) continue;
     (clusters[r.cluster] ||= []).push(r);
   }
   let rs = 0, rw = 0;
@@ -219,11 +252,12 @@ export function report(store, t, ctx, skip = []) {
   const confidence = clamp(coverage * (1 - ag.split * 0.8) * (1 - 0.05 * (R.conflicts?.ev.conflicts?.length || 0)), 0.05, 1);
   const findings = Object.values(R).flatMap((r) => (r.steps || []).filter((x) => x.sign).map((x) => ({ ...x, agent: r.short, agentId: r.id, w: r.reliability * r.confidence })));
   const top = (sign) => findings.filter((f) => f.sign === sign).sort((a, b) => b.w - a.w).filter((f, i, arr) => arr.findIndex((g) => g.agentId === f.agentId) === i).slice(0, 5);
+  const call = callOf(sc.health, sc.reversal);
   return {
-    t, date: iso(t), agents: R, challenges, ...sc,
+    t, date: iso(t), agents: R, challenges, ...sc, call, callRules: CALL_RULES,
     healthClass: classOf(sc.health, HEALTH_CLASSES), reversalClass: classOf(sc.reversal, REVERSAL_CLASSES),
     agreement: ag, confidence, missing, stale, improving: top(1), deteriorating: top(-1),
-    narrative: narrative(R, sc, ag),
+    narrative: narrative(R, sc, ag) + ` Today’s call: ${call === 'constructive' ? 'Constructive' : call === 'bearish' ? 'Cautious' : 'Neutral'}${call === 'neutral' ? ' (no strong signal either way)' : ''}. It will be graded on PDI’s total return versus cash over the next 20, 60 and 120 trading days.` + (R.quality?.ev?.bad?.length ? ` Data note: ${R.quality.ev.bad.length} key figure${R.quality.ev.bad.length > 1 ? 's are' : ' is'} stale, missing or unverified today, which lowers confidence.` : ''),
   };
 }
 

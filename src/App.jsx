@@ -8,6 +8,9 @@ import Holdings from './Holdings.jsx';
 import Quant from './Quant.jsx';
 import Intelligence from './Intelligence.jsx';
 import Diary from './Diary.jsx';
+import Record from './Record.jsx';
+import { DataBanner, SourceTag, QualityMonitor } from './Quality.jsx';
+import { FUND_FACTS } from './agents/facts.js';
 import { Gloss, GlossTip, TERMS, Defs } from './Jargon.jsx';
 import {
   DEFAULT_STATE, TREND_LABELS, derive, classify, parseQuickUpdate, autoFromData, weeklyTable,
@@ -263,6 +266,7 @@ function AppInner() {
           <a href="#overview" className="brand">
             <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
             PDI Tracker
+            <span className="brand-sub">Independent research dashboard</span>
           </a>
           <div className="nav-links">
             {NAV.map(([id, l]) => <a key={id} href={`#${id}`}>{l}</a>)}
@@ -274,6 +278,7 @@ function AppInner() {
         </div>
       </nav>
 
+      <DataBanner data={liveStatus === 'ok' ? liveData : null} />
       {/* HERO */}
       <section id="overview" className="hero">
         <div className="hero-bg" aria-hidden="true" />
@@ -293,10 +298,16 @@ function AppInner() {
               )}
             </div>
             <div className="hero-facts">
-              <div><span>NAV</span><b>${s.nav.toFixed(2)}</b></div>
-              <div><span>Discount</span><b className={d.premium < 0 ? 'pos' : ''}>{pct(d.premium)}</b></div>
-              <div><span>Distribution yield</span><b>{pct(d.distYieldPrice)}</b></div>
-              <div><span>Leverage</span><b>{s.leverage}%</b></div>
+              <div><span>NAV</span><b>${s.nav.toFixed(2)}</b><SourceTag data={liveData} k="nav" /></div>
+              <div><span>Discount</span><b className={d.premium < 0 ? 'pos' : ''}>{pct(d.premium)}</b><SourceTag calc="price and NAV" /></div>
+              <div><span>Distribution rate</span><b>{pct(d.distYieldPrice)}</b><SourceTag calc="the monthly payout × 12 ÷ price" /></div>
+              <div><span>Leverage</span><b>{s.leverage}%</b><SourceTag manual={FUND_FACTS.leverage} /></div>
+            </div>
+            <div className="hero-src">Price: <SourceTag data={liveData} k="price" /></div>
+            <div className="dist-trio">
+              <div><b>Distribution rate {pct(d.distYieldPrice)}</b><span>What PDI pays out per year as a share of today’s price. It says nothing about whether the payout is earned.</span></div>
+              <div><b>Coverage {FUND_FACTS.unii.coverageFytd.toFixed(0)}%</b><span>How much of the payout came from interest income PIMCO actually earned (PIMCO report, {new Date(FUND_FACTS.unii.asOf + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })}). Under 100% means the rest came from elsewhere.</span></div>
+              <div><b>Return of capital ${FUND_FACTS.fiscalYear.roc.toFixed(2)} of ${FUND_FACTS.fiscalYear.totalDist.toFixed(2)}</b><span>Part of last fiscal year’s payout that was, for tax purposes, your own money handed back rather than income (annual report, FY to June 2026).</span></div>
             </div>
             <div className="chart-head">
               <div className="legend">
@@ -366,6 +377,7 @@ function AppInner() {
                 <div className="metric-val">{m.fmt(s[m.key])}</div>
                 <Sparkline data={ser ? ser.slice(-63) : null} color={C_PRICE} format={m.fmt} />
                 <div className="metric-cap">{liveStatus === 'ok' && !ser ? <span className="stale-note">Not updating: source unavailable. Showing last saved value.</span> : m.cap}</div>
+                <SourceTag data={liveData} k={m.key} />
               </div>
             );
           })}
@@ -375,8 +387,14 @@ function AppInner() {
       <main className="wrap">
         {/* MULTI-AGENT INTELLIGENCE */}
         <section id="intel" className="section">
-          <SectionHead eyebrow="Credit intelligence" title="What the agents found, and where they disagree" text="Fifteen specialist and helper agents investigate PDI and the credit market from different angles, challenge each other's conclusions, and a chief agent writes the briefing. Educational analysis, not advice." plain="A team of automated analysts each checks one area: credit markets, PDI’s holdings, interest rates, the monthly payout and more. They argue with each other, then a “chief” writes the summary in the box below. Two scores sum it up. Credit Health: how good conditions are for PDI today (0 = very bad, 50 = neutral, 100 = very good). Reversal Conditions: how much evidence there is that things are turning better (0 = none, 100 = a lot). Tap any word with a dotted underline to see what it means." />
+          <SectionHead eyebrow="Credit intelligence" title="What the agents found, and where they disagree" text="Eighteen specialist and helper agents investigate PDI and the credit market from different angles, challenge each other's conclusions, and a chief agent writes the briefing. Educational analysis, not advice." plain="A team of automated analysts each checks one area: credit markets, PDI’s holdings, interest rates, the monthly payout and more. They argue with each other, then a “chief” writes the summary in the box below. Two scores sum it up. Credit Health: how good conditions are for PDI today (0 = very bad, 50 = neutral, 100 = very good). Reversal Conditions: how much evidence there is that things are turning better (0 = none, 100 = a lot). Tap any word with a dotted underline to see what it means." />
           <Intelligence data={liveData} s={s} />
+        </section>
+
+        {/* TRACK RECORD */}
+        <section id="record" className="section">
+          <SectionHead eyebrow="Accountability" title="Track record: every call, graded" text="Each market day the system records a call before the outcome is known, in a permanent, tamper-evident ledger. Calls are graded on PDI’s total return versus cash after 20, 60 and 120 trading days. The method is also tested on history it was not tuned on, against simple benchmarks, after trading costs." plain="This is where you can check whether the system is any good. Every day’s verdict is written down automatically and locked, so it can’t be changed later. Weeks and months later, each one is marked right or wrong. Until a long live record exists, nobody, including this site, can claim it predicts PDI well." />
+          <Record />
         </section>
 
         {/* TURNAROUND */}
@@ -651,6 +669,7 @@ function AppInner() {
           </p>
         </details>
           </div>
+          {liveStatus === 'ok' && liveData && !liveData.sample && <div className="panel pad"><QualityMonitor data={liveData} s={s} /></div>}
         </section>
 
         {/* INPUTS */}
@@ -781,10 +800,13 @@ function AppInner() {
         </section>
 
       <footer className="disclaimer">
-        <b>Disclaimer.</b> This site is for learning and tracking only. It is not financial, investment or tax advice, and
-        nothing here can tell you for sure when PDI will bottom or recover. Scores and labels are rules of thumb built from public
-        data, which can be late or wrong. Fund figures change, so check PIMCO’s own documents, and talk to a licensed advisor
-        before making investment decisions.
+        <b>Independent research dashboard.</b> PDI Tracker is not affiliated with or endorsed by PIMCO. It is for education and
+        research only and is not individualized investment, tax or legal advice. Scores, calls, outlooks and scenarios are model
+        estimates, not guaranteed outcomes, and its predictive accuracy has not yet been demonstrated on live data: see the{' '}
+        <a href="#record">Track record</a>. “Confidence” measures how complete and consistent the evidence is, not the chance of
+        being right. Data comes from free public sources that can be late, revised or wrong; every figure shows its source and
+        date, and hand-entered fund figures should be checked against PIMCO’s own documents. Past performance, real or tested,
+        does not guarantee future results. Consider speaking with a licensed financial professional before investing.
       </footer>
       </main>
     </div>
@@ -804,7 +826,7 @@ function SectionHead({ eyebrow, title, text, plain }) {
 
 const C_PRICE = '#257de0';
 const C_NAV = '#f47230';
-const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'Diary'], ['learn', 'Learn']];
+const NAV = [['overview', 'Overview'], ['intel', 'Agents'], ['record', 'Track record'], ['turnaround', 'Turnaround'], ['quant', 'Sizing'], ['holdings', 'Holdings'], ['outlook', 'Outlook'], ['whatif', 'What-if'], ['signals', 'Signals'], ['mechanics', 'How it works'], ['data', 'Data'], ['inputs', 'Inputs'], ['history', 'Diary'], ['learn', 'Learn']];
 const METRICS = [
   { key: 'oas', label: 'Junk-bond spread', cap: 'Extra interest risky borrowers pay · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },
   { key: 'hyYield', label: 'Junk-bond total yield', cap: 'Treasury rate + spread · lower is better', goodDown: true, bp: true, fmt: (v) => `${v.toFixed(2)}%` },

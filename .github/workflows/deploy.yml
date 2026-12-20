@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to append to the permanent prediction ledger on the `data` branch
   pages: write
   id-token: write
 
@@ -35,6 +35,33 @@ jobs:
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+      - name: Load the permanent record (data branch)
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth=1 origin data
+            git worktree add databranch FETCH_HEAD
+          else
+            mkdir -p databranch
+          fi
+      - name: Evaluate track record and record today's call
+        run: npm run evaluate
+        continue-on-error: true
+      - name: Save the permanent record
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd databranch
+          git config --global user.name "pdi-tracker-bot"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -e .git ]; then
+            git init -q -b data
+            git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          [ -f ledger.json ] || exit 0
+          git add ledger.json audit.json
+          git commit -qm "Record for $(date -u +%F)" || { echo "Nothing new to record"; exit 0; }
+          git push origin HEAD:data
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

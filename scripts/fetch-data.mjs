@@ -278,7 +278,8 @@ async function main() {
   for (const k of Object.keys(sources)) {
     if (sources[k].ok || !prev?.series?.[k]?.length) continue;
     series[k] = prev.series[k];
-    sources[k] = { ok: true, stale: true, source: `${sources[k].source} (failed today — kept previous data)`, last: series[k].at(-1)[0], error: sources[k].error };
+    // Never silently: the figure is flagged as carried over, with when it was last retrieved successfully
+    sources[k] = { ok: true, stale: true, carried: true, source: `${sources[k].source} (failed today — showing the last successful download)`, last: series[k].at(-1)[0], error: sources[k].error, retrievedAt: prev.sources?.[k]?.retrievedAt || prev.generatedAt };
   }
 
   const okCount = Object.values(sources).filter((s) => s.ok).length;
@@ -292,8 +293,62 @@ async function main() {
 
   const vlog = [];
   for (const k of Object.keys(series)) if (!k.startsWith('b_') && !['pdiDiv', 'hygVol', 'pdiVol'].includes(k)) series[k] = validate(k, series[k], vlog);
+  const runAt = new Date().toISOString();
+  for (const k of Object.keys(sources)) if (sources[k].ok && !sources[k].carried) sources[k].retrievedAt = runAt;
+
+  // ---- Independent cross-checks: the same figure from a second source ----
+  const checks = {};
+  const lastCommon = (a, b) => {
+    if (!a?.length || !b?.length) return null;
+    const m = new Map(b.map((r) => [r[0], r[1]]));
+    for (let i = a.length - 1; i >= Math.max(0, a.length - 15); i--) if (m.has(a[i][0])) return { d: a[i][0], a: a[i][1], b: m.get(a[i][0]) };
+    return null;
+  };
+  const check = (key, other, otherName, tol, pctTol = false) => {
+    const c = lastCommon(series[key], other);
+    if (!c) { checks[key] = { status: 'unchecked', with: otherName, note: 'no overlapping date to compare' }; return; }
+    const diff = pctTol ? Math.abs(c.a / c.b - 1) * 100 : Math.abs(c.a - c.b);
+    checks[key] = { status: diff <= tol ? 'verified' : 'conflict', with: otherName, date: c.d, ours: c.a, theirs: c.b, diff: +diff.toFixed(4), tol, unit: pctTol ? '%' : 'pts' };
+  };
+  try {
+    const t = await treasury();
+    if (sources.y2?.source?.startsWith('FRED')) check('y2', t.y2, 'US Treasury daily yield curve', 0.03);
+    if (sources.y10?.source?.startsWith('FRED')) check('y10', t.y10, 'US Treasury daily yield curve', 0.03);
+  } catch (e) { checks.y2 = checks.y10 = { status: 'unchecked', with: 'US Treasury', note: String(e.message || e) }; }
+  try {
+    const csv = await get('https://stooq.com/q/d/l/?s=pdi.us&i=d');
+    const rows = csv.trim().split(/\r?\n/).slice(1).map((l) => l.split(',')).filter((c) => c.length >= 5).map((c) => [c[0], parseFloat(c[4])]).filter((r) => Number.isFinite(r[1]));
+    check('price', rows, 'Stooq (PDI close)', 0.5, true);
+  } catch (e) { checks.price = { status: 'unchecked', with: 'Stooq', note: String(e.message || e) }; }
+  for (const [k, sym, name, tol, pct] of [['vix', '%5EVIX', 'Yahoo ^VIX', 0.6, false], ['spx', '%5EGSPC', 'Yahoo ^GSPC', 0.3, true]]) {
+    if (!sources[k]?.source?.startsWith('FRED')) continue;
+    try { check(k, await yahooPrice(sym, '1mo'), name, tol, pct); } catch (e) { checks[k] = { status: 'unchecked', with: name, note: String(e.message || e) }; }
+  }
+  // Internal consistency: junk yield − junk spread should look like a Treasury yield
+  {
+    const c = lastCommon(series.hyYield, series.oas), y = series.y2?.at(-1)?.[1], y10 = series.y10?.at(-1)?.[1];
+    if (c && y != null && y10 != null) {
+      const tsy = c.a - c.b, lo = Math.min(y, y10) - 1, hi = Math.max(y, y10) + 1;
+      const okc = tsy >= lo && tsy <= hi;
+      checks.oas = checks.hyYield = { status: okc ? 'consistent' : 'conflict', with: 'internal check: junk yield − spread vs Treasury yields', date: c.d, note: `junk yield − spread = ${tsy.toFixed(2)}%, Treasury yields ${y.toFixed(2)}–${y10.toFixed(2)}%` };
+    }
+  }
+
+  // ---- Abnormal-move detection: today's change vs the last year of daily changes ----
+  const anomalies = {};
+  for (const k of ['price', 'nav', 'oas', 'hyYield', 'y2', 'y10', 'vix', 'ccc', 'bb', 'sofr', 'hyg']) {
+    const r = series[k]; if (!r || r.length < 60) continue;
+    const ch = r.slice(-251).map((x, i, a) => (i ? x[1] - a[i - 1][1] : null)).filter((x) => x != null);
+    const last = ch.at(-1), hist = ch.slice(0, -1);
+    const m = hist.reduce((a, b) => a + b, 0) / hist.length;
+    const sd = Math.sqrt(hist.reduce((a, b) => a + (b - m) ** 2, 0) / hist.length) || 1e-9;
+    const z = (last - m) / sd;
+    if (Math.abs(z) > 5) anomalies[k] = { date: r.at(-1)[0], change: +last.toFixed(4), z: +z.toFixed(1), note: 'Unusually large one-day move; check against another source before relying on it.' };
+  }
+  Object.entries(checks).forEach(([k, c]) => console.log(`  ⇄ ${k.padEnd(8)} ${c.status} vs ${c.with}${c.diff != null ? ` (diff ${c.diff}${c.unit === '%' ? '%' : ''}, tol ${c.tol})` : c.note ? ` — ${c.note}` : ''}`));
+  Object.entries(anomalies).forEach(([k, a]) => console.log(`  ⚠ ${k} abnormal move ${a.change} (z ${a.z})`));
   // Release dates the app needs to avoid look-ahead (FRED shows the period start, not when it was published)
-  const data = { generatedAt: new Date().toISOString(), sample: false, sources, series, news: news.length ? news : prev?.news || [], validation: vlog };
+  const data = { generatedAt: runAt, sample: false, sources, series, checks, anomalies, news: news.length ? news : prev?.news || [], validation: vlog };
   await mkdir(dirname(OUT), { recursive: true });
   await writeFile(OUT, JSON.stringify(data));
   console.log(`Wrote ${OUT}`);
