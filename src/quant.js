@@ -6,6 +6,7 @@
 // and size with volatility targeting. Every signal on day i uses only data
 // available on or before day i; trades apply from the next day.
 // ---------------------------------------------------------------------------
+import { longRunOasPct } from './engine.js';
 const DAY = 864e5;
 const T = (d) => new Date(d + 'T00:00:00Z').getTime();
 const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
@@ -30,7 +31,7 @@ export const STYLES = {
     rules: [
       'Adds when spreads are wide, fear is high and PDI trades well below NAV: buying from forced sellers with a margin of safety.',
       'Falling-knife rule: while spreads are still making new highs, size is capped at 50% so you can add more later.',
-      'Pendulum rule: when spreads are tight versus history or PDI trades at a 5%+ premium, exposure is capped at 25%.',
+      'Pendulum rule: when spreads are in the tightest 20% of their long-run history or PDI trades at a 5%+ premium, exposure is capped at 25%.',
       'Size for the worst case: volatility targeting keeps a crash from sinking the position.',
     ],
   },
@@ -49,10 +50,10 @@ export const STYLES = {
 export const FACTORS = {
   trend: { name: 'PDI trend (total return)', plain: 'Is PDI, counting its payouts, up over the last 3, 6 and 12 months? Trend-following is the most widely used systematic signal.' },
   credit: { name: 'Credit trend (HY spreads)', plain: 'Have junk-bond spreads tightened (good) or widened (bad) over the last 3 months?' },
-  value: { name: 'Credit value', plain: 'Are spreads wide versus the last 5 years? Wide spreads have historically meant better returns ahead, so cheaper scores higher.' },
+  value: { name: 'Credit value', plain: 'Are junk-bond spreads wide versus their long-run history (since 1997)? Wide spreads have historically meant better returns ahead, so cheaper scores higher. FRED only keeps 3 years of this data, so the long-run part uses a curve fitted to published long-run figures.' },
   discount: { name: 'Discount vs its own history', plain: 'Is PDI’s discount unusually deep versus the past year? Unusual discounts tend to narrow: the classic closed-end-fund signal.' },
   relative: { name: 'PDI vs the junk-bond market', plain: 'Is PDI beating or lagging HYG over 3 months? Lagging can flag fund-specific problems.' },
-  fear: { name: 'Fear and forced selling', plain: 'How fearful is the market? A high VIX and the riskiest bonds (CCC) trading far below safer ones (BB) versus history signal forced sellers, which value investors treat as opportunity.' },
+  fear: { name: 'Fear and forced selling', plain: 'How fearful is the market? A high VIX and the riskiest bonds (CCC) trading far below safer ones (BB), versus the last few years, signal forced sellers, which value investors treat as opportunity.' },
 };
 
 function align(series, dates) {
@@ -113,9 +114,11 @@ export function quantModel(data, opts) {
     if (oas[i] != null && oas[i - 63] != null) f.credit = clamp(-Math.tanh((oas[i] - oas[i - 63]) / 0.5));
     // 3) Value: percentile of OAS within the available history up to today (max 5y)
     const hist = oas.slice(Math.max(0, i - 1260), i + 1).filter((x) => x != null);
-    if (hist.length > 250 && oas[i] != null) {
-      const pct = hist.filter((x) => x <= oas[i]).length / hist.length;
-      f.value = clamp((pct - 0.5) * 2);
+    // Mostly the long-run (since-1997) percentile; a little of the recent 3-year one
+    if (oas[i] != null) {
+      const lr = longRunOasPct(oas[i]);
+      const recent = hist.length > 250 ? hist.filter((x) => x <= oas[i]).length / hist.length : lr;
+      f.value = clamp((0.75 * lr + 0.25 * recent - 0.5) * 2);
     }
     // 4) Discount z-score vs trailing 1 year (deeper than usual = positive)
     const st = stats(prem.slice(i - 251, i + 1));
@@ -154,7 +157,7 @@ export function quantModel(data, opts) {
       const recent = oas.slice(i - 10, i + 1).filter((z) => z != null);
       if (win.length && recent.length && Math.max(...recent) >= Math.max(...win) - 0.02 && e > 0.5) { e = 0.5; guarded = true; rule = 'Falling-knife rule: capped at 50%'; }
       // Pendulum at greed: tight spreads or a rich premium
-      const vpct = pctOf(oas, oas[i]);
+      const vpct = oas[i] != null ? longRunOasPct(oas[i]) : null;
       if ((vpct != null && vpct < 0.2) || (prem[i] != null && prem[i] > 5)) { if (e > 0.25) { e = 0.25; guarded = true; rule = 'Pendulum rule: capped at 25% (markets complacent or PDI expensive)'; } }
     }
     raw[i] = { e: e * 100, signalExp: signalExp * 100, volScale, dd, guarded, rule };

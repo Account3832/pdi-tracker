@@ -651,3 +651,20 @@ export function outlook(s, d, data, opts) {
 
   return { volPct, autoVol: auto, floored, avgPrem, navDriftYr, horizons, fan, opts: o };
 }
+
+// ---------------------------------------------------------------------------
+// Long-run HY spread percentile. FRED keeps only 3 years of ICE data, which is
+// too short (a calm stretch makes normal spreads look "extreme"). This uses a
+// lognormal curve fitted to two published long-run facts for the ICE BofA US
+// HY OAS: a 1997-2025 monthly average of 5.23% (Fridson) and 3.27% sitting at
+// the 18th percentile of weekly data since 1997. Fitted median 4.8%, log-sd 0.42.
+// It is an approximation, not the exact historical distribution.
+// ---------------------------------------------------------------------------
+export function longRunOasPct(oasPct) {
+  if (!(oasPct > 0)) return null;
+  const z = (Math.log(oasPct) - Math.log(4.8)) / 0.42;
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}

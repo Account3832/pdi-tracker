@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import WhatIf from './WhatIf.jsx';
+import { longRunOasPct } from './engine.js';
 import { LineChart, Sparkline } from './Charts.jsx';
 import Outlook from './Outlook.jsx';
 import Turnaround from './Turnaround.jsx';
@@ -494,7 +495,7 @@ export default function App() {
                   : `Read: No confirmed credit turn. Look for OAS to hold below a prior peak for 2–4+ weeks${s.oasLowerHighs ? '' : ' and make lower highs'}.`}
               </p>
               <p className="muted">
-                Level context: OAS {s.oas < 3 ? 'below 3% is historically tight, so upside comes mostly from carry, not compression' : s.oas < 4.5 ? 'between 3% and 4.5% is near long-run normal' : s.oas < 6.5 ? 'between 4.5% and 6.5% prices in meaningful stress, which leaves room to compress' : 'above 6.5% has historically coincided with recession-type stress'}.
+                Level context: about the {Math.round((longRunOasPct(s.oas) || 0) * 100)}th percentile of its range since 1997 (estimated). OAS {s.oas < 3 ? 'below 3% is historically tight, so upside comes mostly from carry, not compression' : s.oas < 4.5 ? 'between 3% and 4.5% is near long-run normal' : s.oas < 6.5 ? 'between 4.5% and 6.5% prices in meaningful stress, which leaves room to compress' : 'above 6.5% has historically coincided with recession-type stress'}.
               </p>
             </div>
 

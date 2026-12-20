@@ -9,6 +9,7 @@
 //   lagging     – confirms after the fact (delinquencies, distress)
 // Score = weighted average mapped to 0–100 (50 = balanced).
 // ---------------------------------------------------------------------------
+import { longRunOasPct } from './engine.js';
 const DAY = 864e5;
 const T = (d) => new Date(d + 'T00:00:00Z').getTime();
 
@@ -219,7 +220,7 @@ export const SIGNALS = [
   {
     key: 'distress', slice: 'corp', group: 'lagging', weight: 0.75,
     name: 'Distress (CCC spreads, 3 months)',
-    plain: "Stand-in for the share of distressed bonds. These confirm a turn after it starts, rather than predict it.",
+    plain: "Stand-in for the distress ratio: the share of junk bonds trading 1,000+ bp over Treasuries (the standard definition; the data isn’t free). Confirms a turn after it starts.",
     eval(t, S) {
       const now = at(S.ccc, t), was = ago(S.ccc, t, 91);
       if (!now || !was) return null;
@@ -230,17 +231,63 @@ export const SIGNALS = [
   {
     key: 'defaults', slice: 'loans', group: 'lagging', weight: 0.75,
     name: 'Business loan delinquencies',
-    plain: 'Stand-in for default rates. Defaults peak after spreads do, so this confirms rather than predicts.',
+    plain: 'Stand-in for default rates (rating-agency default data isn’t free). Defaults peak after spreads do, so this confirms rather than predicts. A slowdown in the rise counts as neutral, not negative.',
     eval(t, S) {
       const now = at(S.delinq, t, 200);
       if (!now) return null;
       const prev = ago(S.delinq, now._t, 80, 120);
       if (!prev) return null;
-      const ch = now.v - prev.v;
-      return { state: ch < -0.03 ? 1 : ch > 0.03 ? -1 : 0, reading: `${now.v.toFixed(2)}% (${sgn(ch)} vs prior qtr)`, detail: ch < -0.03 ? 'Delinquencies have peaked and are falling.' : ch > 0.03 ? 'Delinquencies are still rising.' : 'Delinquencies are flat.' };
+      const prev2 = ago(S.delinq, prev._t, 80, 120);
+      const ch = now.v - prev.v, chPrev = prev2 ? prev.v - prev2.v : null;
+      const slowing = ch > 0.03 && chPrev != null && ch < chPrev - 0.02;
+      let state = 0, detail;
+      if (ch < -0.03) { state = 1; detail = 'Delinquencies have peaked and are falling.'; }
+      else if (slowing) { detail = 'Still rising, but more slowly than last quarter. Credit investors watch for this deceleration as the first sign of a peak.'; }
+      else if (ch > 0.03) { state = -1; detail = chPrev != null && ch > chPrev + 0.02 ? 'Delinquencies are rising faster.' : 'Delinquencies are still rising.'; }
+      else detail = 'Delinquencies are flat.';
+      return { state, reading: `${now.v.toFixed(2)}% (${sgn(ch)} vs prior qtr${chPrev != null ? `; prior ${sgn(chPrev)}` : ''})`, detail };
     },
   },
 ];
+
+// ---------- technical helpers (computed once per series, past data only) ----------
+function ema(vals, n) {
+  const k = 2 / (n + 1), out = [];
+  vals.forEach((v, i) => out.push(i ? v * k + out[i - 1] * (1 - k) : v));
+  return out;
+}
+export function techOf(ser) {
+  if (!ser || ser.length < 60) return null;
+  const c = ser.map((p) => p.v);
+  const macd = ema(c, 12).map((v, i) => v - ema(c, 26)[i]);
+  const sig = ema(macd, 9);
+  const hist = macd.map((v, i) => v - sig[i]);
+  const rsi = new Array(c.length).fill(null);
+  let g = 0, l = 0;
+  for (let i = 1; i < c.length; i++) {
+    const d = c[i] - c[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= 14) { g += up / 14; l += dn / 14; if (i === 14) rsi[i] = 100 - 100 / (1 + g / (l || 1e-9)); }
+    else { g = (g * 13 + up) / 14; l = (l * 13 + dn) / 14; rsi[i] = 100 - 100 / (1 + g / (l || 1e-9)); }
+  }
+  return { c, hist, rsi };
+}
+function momentumState(ser, tech, t) {
+  const i = idxAt(ser, t);
+  if (i < 60 || !tech) return null;
+  const c = tech.c, rsi = tech.rsi, hist = tech.hist;
+  const ma20 = c.slice(i - 19, i + 1).reduce((a, b) => a + b, 0) / 20;
+  // bullish divergence: lower price low in the last 10 days vs days 11-40, with a higher RSI low
+  let j2 = i, j1 = i - 11;
+  for (let k = i - 9; k <= i; k++) if (c[k] < c[j2]) j2 = k;
+  for (let k = i - 40; k <= i - 11; k++) if (c[k] < c[j1]) j1 = k;
+  const div = c[j2] < c[j1] && rsi[j2] != null && rsi[j1] != null && rsi[j2] > rsi[j1] + 2;
+  const histUp = hist[i] > hist[i - 3];
+  const above = c[i] > ma20;
+  let state = 0;
+  if ((div || histUp) && above) state = 1;
+  else if (!above && !histUp && rsi[i] < 45) state = -1;
+  return { state, div, above, histUp, rsi: rsi[i] };
+}
 
 // Latest quarterly reading vs the one before it
 function qoq(ser, t) {
@@ -348,10 +395,107 @@ SIGNALS.push(
   },
 );
 
+// Reversal signals suggested by credit-reversal research, built from free data
+SIGNALS.push(
+  {
+    key: 'exhaustion', group: 'leading', weight: 1.5, slice: 'corp',
+    name: 'Spread exhaustion (long-run view)',
+    plain: 'The classic distressed-bottom setup: spreads reach stressed levels versus long-run history (80th percentile or higher, roughly 6.6%+), stop widening, then narrow for 2–4 weeks.',
+    eval(t, S) {
+      const now = at(S.oas, t);
+      const pk = maxIn(S.oas, t, 91);
+      if (!now || !pk) return null;
+      const pNow = longRunOasPct(now.v), pPk = longRunOasPct(pk.v);
+      const weeks = (t - pk._t) / (7 * DAY), off = pk.v - now.v;
+      let state = 0, detail;
+      if (pPk >= 0.8 && weeks >= 2 && weeks <= 8 && off >= 0.3) { state = 1; detail = `Spreads hit stressed levels (${Math.round(pPk * 100)}th percentile) and have narrowed ${Math.round(off * 100)} bp over ${Math.round(weeks)} weeks: the exhaustion pattern.`; }
+      else if (pNow >= 0.8 && weeks < 1) { state = -1; detail = 'Spreads are at stressed levels and still making new highs: no exhaustion yet.'; }
+      else if (pPk < 0.8) detail = `Spreads are around the ${Math.round(pNow * 100)}th percentile of their long-run range, below average, so this is not a distressed-bottom setup. Cheaper entry points have historically come with much wider spreads.`;
+      else detail = 'Spreads are elevated but the exhaustion pattern is not complete.';
+      return { state, reading: `${now.v.toFixed(2)}% · ~${Math.round(pNow * 100)}th pct since 1997`, detail };
+    },
+  },
+  {
+    key: 'momentum', group: 'reversal', weight: 0.5,
+    name: 'Momentum turn (RSI / MACD) in HYG and PDI',
+    plain: 'Technical signals: a lower price low with a higher RSI low (bullish divergence), an improving MACD and price back above its 20-day average. Evidence for these is mixed, so they carry little weight.',
+    eval(t, S) {
+      const a = momentumState(S.hyg, S._tech?.hyg, t), b = momentumState(S.price, S._tech?.price, t);
+      if (!a && !b) return null;
+      const sum = (a?.state || 0) + (b?.state || 0);
+      const state = sum >= 1 ? 1 : sum <= -1 ? -1 : 0;
+      const txt = (x, n) => (x ? `${n}: RSI ${x.rsi?.toFixed(0)}, ${x.above ? 'above' : 'below'} 20-day${x.div ? ', bullish divergence' : ''}` : '');
+      return { state, reading: [txt(a, 'HYG'), txt(b, 'PDI')].filter(Boolean).join(' · '), detail: state > 0 ? 'Momentum is turning up.' : state < 0 ? 'Momentum is still pointing down.' : 'Momentum is mixed.' };
+    },
+  },
+  {
+    key: 'breadth', group: 'reversal', weight: 1,
+    name: 'Breadth across credit funds',
+    plain: 'How many of 17 credit funds (junk-bond, loan, EM and investment-grade ETFs plus PIMCO closed-end funds) trade above their 50-day average. A healthy recovery is broad, not a few names. Bond-by-bond breadth data isn’t free, so funds stand in.',
+    eval(t, S) {
+      const keys = Object.keys(S).filter((k) => k.startsWith('b_')).concat(['hyg', 'bkln', 'price']);
+      const share = (tt, days) => {
+        let n = 0, up = 0;
+        for (const k of keys) {
+          const ser = S[k]; if (!ser) continue;
+          const now = at(ser, tt); const m = meanIn(ser, tt, days);
+          if (!now || m == null) continue;
+          n++; if (now.v > m) up++;
+        }
+        return n >= 6 ? { pct: up / n, n } : null;
+      };
+      const b = share(t, 72), b0 = share(t - 21 * DAY, 72), b200 = share(t, 290);
+      if (!b || !b0) return null;
+      const rising = b.pct > b0.pct + 0.05, falling = b.pct < b0.pct - 0.05;
+      const state = b.pct >= 0.6 && !falling ? 1 : b.pct <= 0.4 && !rising ? -1 : 0;
+      return { state, reading: `${Math.round(b.pct * 100)}% above 50-day (${Math.round(b0.pct * 100)}% a month ago)${b200 ? `, ${Math.round(b200.pct * 100)}% above 200-day` : ''}`, detail: state > 0 ? 'Most credit funds are trending up: broad participation.' : state < 0 ? 'Most credit funds are below their averages: weakness is broad.' : rising ? 'Breadth is improving from weak levels.' : 'Breadth is mixed.' };
+    },
+  },
+  {
+    key: 'forced', group: 'reversal', weight: 0.75,
+    name: 'Forced selling (HYG trading volume)',
+    plain: 'Heavy volume while prices fall means forced selling. A volume spike that fades while prices stop falling suggests the selling is exhausted.',
+    eval(t, S) {
+      const v = S.hygVol, p = S.hyg;
+      if (!v || !p) return null;
+      const ratio = (tt) => { const a = meanIn(v, tt, 7), b = meanIn(v, tt, 72); return a && b ? a / b : null; };
+      const r = ratio(t);
+      if (r == null) return null;
+      let spike = 0;
+      for (let k = 0; k <= 28; k += 2) { const x = ratio(t - k * DAY); if (x != null) spike = Math.max(spike, x); }
+      const i = idxAt(p, t); if (i < 20) return null;
+      const lo = Math.min(...p.slice(i - 19, i + 1).map((q) => q.v)), now = p[i].v;
+      let state = 0, detail;
+      if (spike > 1.5 && r < 1.2 && now > lo * 1.01) { state = 1; detail = 'A selling spike has faded and prices have stopped falling: selling looks exhausted.'; }
+      else if (r > 1.5 && now <= lo * 1.003) { state = -1; detail = 'Heavy volume with prices at their lows: forced selling is under way.'; }
+      else detail = r > 1.3 ? 'Volume is elevated.' : 'No sign of forced selling.';
+      return { state, reading: `volume ${r.toFixed(2)}× normal (peak ${spike.toFixed(2)}× in 4 wks)`, detail };
+    },
+  },
+  {
+    key: 'equityCredit', group: 'reversal', weight: 0.75,
+    name: 'Stocks and credit agree?',
+    plain: 'A real recovery shows up in both stocks and bonds. When stocks rise while credit spreads still widen (or the reverse), one market is likely wrong.',
+    eval(t, S) {
+      const s0 = ago(S.spx, t, 30), s1 = at(S.spx, t), o0 = ago(S.oas, t, 30), o1 = at(S.oas, t);
+      if (!s0 || !s1 || !o0 || !o1) return null;
+      const sp = (s1.v / s0.v - 1) * 100, oc = o1.v - o0.v;
+      let state = 0, detail;
+      if (sp > 1 && oc < -0.1) { state = 1; detail = 'Stocks up and spreads narrowing: both markets confirm.'; }
+      else if (sp < -1 && oc > 0.1) { state = -1; detail = 'Stocks down and spreads widening: both markets under stress.'; }
+      else if (sp > 1 && oc > 0.1) detail = 'Stocks are rising but credit is not: credit often leads, so this is a caution flag.';
+      else if (sp < -1 && oc < -0.1) detail = 'Credit is improving while stocks fall: credit may be leading a recovery.';
+      else detail = 'No strong move in either market.';
+      return { state, reading: `S&P 500 ${sp >= 0 ? '+' : ''}${sp.toFixed(1)}%, HY OAS ${bp(oc)} over 1 month`, detail };
+    },
+  },
+);
+
 export const GROUPS = {
   leading: { name: 'Early signals', blurb: 'Tend to turn first. These carry the most weight.' },
   coincident: { name: 'Market confirmation', blurb: 'Move with a turn as it happens.' },
   lagging: { name: 'Late confirmation', blurb: 'Confirm a turn after it starts.' },
+  reversal: { name: 'Reversal confirmation', blurb: 'Technical, breadth, volume and cross-market checks that a turn is real.' },
   beyond: { name: 'Beyond junk bonds', blurb: 'The rest of PDI: home-loan bonds, commercial real estate, consumer loans, emerging markets and loans.' },
 };
 
@@ -392,7 +536,9 @@ export function turnaround(data) {
   const raw = data?.series || {};
   const S = {};
   for (const k of ['oas', 'ccc', 'bb', 'sloos', 'y2', 'ff', 'vix', 'vix3m', 'stlfsi', 'nfci', 'hyg', 'nav', 'price', 'delinq',
-    'homePx', 'mort30', 'mortDq', 'creDq', 'cardDq', 'consDq', 'emOas', 'usd', 'bkln']) S[k] = prep(raw[k], LAGS[k] || 0);
+    'homePx', 'mort30', 'mortDq', 'creDq', 'cardDq', 'consDq', 'emOas', 'usd', 'bkln', 'spx', 'hygVol']) S[k] = prep(raw[k], LAGS[k] || 0);
+  for (const k of Object.keys(raw)) if (k.startsWith('b_')) S[k] = prep(raw[k]);
+  S._tech = { hyg: techOf(S.hyg), price: techOf(S.price) };
   const spine = S.oas || S.price;
   if (!spine) return null;
 
@@ -405,7 +551,7 @@ export function turnaround(data) {
     if (r.score != null) history.push({ d: p.d, t: p._t, score: r.score, lead: r.lead, confirm: r.confirm });
   }
 
-  const tNow = Math.max(...Object.values(S).filter(Boolean).map((s) => s[s.length - 1]._t).filter((x) => x <= Date.now() + DAY));
+  const tNow = Math.max(...Object.entries(S).filter(([k, v]) => Array.isArray(v) && v.length).map(([, v]) => v[v.length - 1]._t).filter((x) => x <= Date.now() + DAY));
   const now = scoreAt(tNow, S);
   const signals = now.results.map(({ sig, r }) => ({ ...sig, result: r }));
   const count = (g, st) => signals.filter((x) => x.group === g && x.result && x.result.state === st).length;
@@ -418,7 +564,13 @@ export function turnaround(data) {
   let streak = 0;
   for (let i = history.length - 1; i >= 0 && zoneOf(history[i].score).key === zk; i--) streak++;
 
+  // Confirmation rule: 70+ for two straight weeks (10 trading days)
+  let above70 = 0;
+  for (let i = history.length - 1; i >= 0 && history[i].score >= 70; i--) above70++;
+
   return {
+    above70,
+    confirmed: above70 >= 10,
     asOf: new Date(tNow).toISOString().slice(0, 10),
     score: now.score,
     lead: now.lead,

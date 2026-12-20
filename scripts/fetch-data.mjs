@@ -164,9 +164,13 @@ async function previous() {
 }
 
 const yahooDivs = {};
+const yahooVol = {};
 async function yahooPrice(symbol = 'PDI', range = '1y') {
   const json = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=${range}&interval=1d&events=div`, true);
   const divs = json?.chart?.result?.[0]?.events?.dividends;
+  const vols = json?.chart?.result?.[0]?.indicators?.quote?.[0]?.volume;
+  const tss = json?.chart?.result?.[0]?.timestamp;
+  if (vols && tss) yahooVol[symbol] = tss.map((t, i) => [isoDay(new Date(t * 1000)), vols[i]]).filter((r) => Number.isFinite(r[1]));
   if (divs) yahooDivs[symbol] = Object.values(divs).map((d) => [isoDay(new Date(d.date * 1000)), d.amount]).sort((a, b) => a[0].localeCompare(b[0]));
   const r = json?.chart?.result?.[0];
   const ts = r?.timestamp || [];
@@ -205,6 +209,15 @@ async function main() {
     try { series[k] = await yahooPrice(sym, rng || '1y'); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; }
     catch (e) { sources[k] = { ok: false, source: name, error: String(e.message || e) }; }
   }
+  if (yahooVol.HYG) { series.hygVol = yahooVol.HYG; sources.hygVol = { ok: true, source: 'Yahoo HYG volume', last: series.hygVol.at(-1)[0] }; }
+  // Breadth: how many credit funds are above their moving averages (stand-in for bond-level breadth)
+  const BREADTH = ['JNK', 'USHY', 'SHYG', 'ANGL', 'SRLN', 'EMB', 'LQD', 'PDO', 'PTY', 'PCN', 'PFL', 'PFN', 'PHK', 'PAXS'];
+  let bOk = 0;
+  for (const tk of BREADTH) {
+    try { series['b_' + tk] = await yahooPrice(tk, '1y'); bOk++; } catch { /* skip */ }
+    await sleep(250);
+  }
+  sources.breadth = bOk ? { ok: true, source: `Yahoo: ${bOk} of ${BREADTH.length} credit funds (plus HYG, BKLN, PDI)`, last: series.b_JNK?.at(-1)?.[0] || '' } : { ok: false, source: 'Yahoo credit funds', error: 'none loaded' };
   for (const [k, sym, name] of [['vix', '%5EVIX', 'Yahoo ^VIX'], ['spx', '%5EGSPC', 'Yahoo ^GSPC']]) {
     if (series[k]) continue;
     try { series[k] = await yahooPrice(sym); sources[k] = { ok: true, source: name, last: series[k].at(-1)[0] }; } catch { /* keep FRED error */ }
@@ -255,6 +268,7 @@ async function main() {
   await mkdir(dirname(OUT), { recursive: true });
   await writeFile(OUT, JSON.stringify(data));
   console.log(`Wrote ${OUT}`);
+  for (const [k, v] of Object.entries(series)) if (Array.isArray(v) && v.length) console.log(`  · ${k.padEnd(10)} ${v.length} rows ${v[0][0]} → ${v.at(-1)[0]}`);
   for (const [k, s] of Object.entries(sources)) console.log(`  ${s.ok ? (s.stale ? '~' : '✓') : '✗'} ${k.padEnd(8)} ${s.source}${s.ok ? ` (last ${s.last})` : ` — ${s.error}`}`);
 }
 

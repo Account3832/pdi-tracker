@@ -106,7 +106,7 @@ export default function Turnaround({ data, s, d }) {
   if (!r) return <div className="panel pad"><div className="chart-empty">The turnaround score appears once the data feed has loaded.</div></div>;
   const zc = ZC[r.zone.key] || '#9aa5b4';
   const delta = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}`);
-  const groupOrder = ['leading', 'coincident', 'lagging', 'beyond'];
+  const groupOrder = ['leading', 'coincident', 'reversal', 'lagging', 'beyond'];
 
   return (
     <div className="turn">
@@ -122,6 +122,13 @@ export default function Turnaround({ data, s, d }) {
             <div><span>vs 1 week ago</span><b className={r.change7 > 0 ? 'pos' : r.change7 < 0 ? 'neg' : ''}>{delta(r.change7)}</b></div>
             <div><span>vs 1 month ago</span><b className={r.change30 > 0 ? 'pos' : r.change30 < 0 ? 'neg' : ''}>{delta(r.change30)}</b></div>
             <div><span>Days in this zone</span><b>{r.streakDays}</b></div>
+          </div>
+          <div className={`confirm ${r.confirmed ? 'yes' : ''}`}>
+            {r.confirmed
+              ? `Confirmed: the score has been 70+ for ${r.above70} trading days (two weeks or more).`
+              : r.above70 > 0
+              ? `Confirmation building: ${r.above70} of 10 trading days at 70+.`
+              : 'Not confirmed. A broad turn counts as confirmed after the score stays at 70+ for two weeks (10 trading days).'}
           </div>
           <p className="score-explain">50 means the evidence is balanced. Above 55, more signals are improving than worsening; below 45, more are worsening.</p>
         </div>
