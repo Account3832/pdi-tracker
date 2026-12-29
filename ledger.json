@@ -126,5 +126,27 @@
   "bottomRule": "2026-12-20",
   "prevHash": "806abadb24eb84b3d9f852a2f14a4eb0b27bfefbc5302643ce7a8a62c9496a69",
   "hash": "f9e953b41b8858c8e40d738366e9bc755f80f5c5e8bacb9aac6554e0df6f7106"
+ },
+ {
+  "date": "2026-12-29",
+  "recordedAt": "2026-12-29T21:52:32.914Z",
+  "modelVersion": "2026-12-20b",
+  "call": "neutral",
+  "lean": 1,
+  "health": 50,
+  "reversal": 26,
+  "confidence": 0.852,
+  "healthClass": "Mixed",
+  "reversalClass": "Early stabilization",
+  "priceAtCall": 13.37,
+  "navAtCall": 14.33,
+  "dataGeneratedAt": "2026-12-29T21:52:22.021Z",
+  "dataIssues": [],
+  "bottomSigns": 2,
+  "bottomStage": 2,
+  "bottomSignal": "off",
+  "bottomRule": "2026-12-20",
+  "prevHash": "f9e953b41b8858c8e40d738366e9bc755f80f5c5e8bacb9aac6554e0df6f7106",
+  "hash": "a78653c709f50441dec767bbc17dd5a46dcf96873982767b3f96b55d27bf3909"
  }
 ]
